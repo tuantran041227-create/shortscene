@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="ShortScene turns one JSON scene into a playable mini-game cutscene and a vertical short video." />
+  <title>ShortScene — playable cutscenes & vertical shorts</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="ShortScene home">
+      <span class="brand-mark">▶</span>
+      <span>ShortScene</span>
+    </a>
+    <p>One scene. Play it as a game. Export it as a short.</p>
+    <nav>
+      <a href="#studio">Studio</a>
+      <a href="#how">How it works</a>
+      <a href="https://github.com/tuantran041227-create/shortscene">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Free · open source · no account · runs in your browser</p>
+        <h1>Make a cutscene people can play — then post it as a Short.</h1>
+        <p class="lede">ShortScene is a tiny studio for indie game devs, pixel-story creators, teachers and short-form video makers. Write dialogue, add choices, preview a 9:16 animated scene, export JSON, a playable HTML file, a poster, a sprite sheet or a WebM video.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="#studio">Open the studio</a>
+          <button class="button" id="heroPlay" type="button">Play the demo</button>
+        </div>
+      </div>
+      <div class="hero-card" aria-hidden="true">
+        <span>🎮 Game cutscene</span>
+        <strong>＋</strong>
+        <span>📱 Vertical short</span>
+        <small>same JSON scene</small>
+      </div>
+    </section>
+
+    <section id="studio" class="studio" aria-label="ShortScene studio">
+      <aside class="panel editor">
+        <div class="panel-head">
+          <div>
+            <h2>Scene editor</h2>
+            <p>Autosaves locally in this browser.</p>
+          </div>
+          <select id="templateSelect" aria-label="Load template">
+            <option value="rpg">Template: RPG quest</option>
+            <option value="horror">Template: Horror choice</option>
+            <option value="explainer">Template: Explainer</option>
+          </select>
+        </div>
+
+        <label>Title
+          <input id="titleInput" maxlength="80" />
+        </label>
+        <label>Theme
+          <select id="themeSelect">
+            <option value="village">Village</option>
+            <option value="night">Moonlit night</option>
+            <option value="dungeon">Dungeon</option>
+            <option value="space">Space</option>
+            <option value="sunset">Sunset</option>
+          </select>
+        </label>
+
+        <h3>Characters</h3>
+        <div id="characters"></div>
+
+        <div class="row-between">
+          <h3>Beats</h3>
+          <button id="addBeat" class="small" type="button">＋ Add beat</button>
+        </div>
+        <div id="beats"></div>
+        <p id="validation" class="validation" role="status"></p>
+      </aside>
+
+      <section class="panel stage-panel">
+        <div class="stage-wrap">
+          <canvas id="stage" width="540" height="960" aria-label="Animated scene preview"></canvas>
+          <div id="choiceOverlay" class="choice-overlay" hidden></div>
+        </div>
+        <div class="transport">
+          <button id="playPause" class="primary" type="button">▶ Play</button>
+          <button id="restart" type="button">↺ Restart</button>
+          <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Scene timeline" />
+          <span id="timeLabel">0.0 / 0.0s</span>
+        </div>
+        <div class="stats">
+          <span>❤️ HP <strong id="hpLabel">100</strong></span>
+          <span>⭐ Score <strong id="scoreLabel">0</strong></span>
+          <span id="resultLabel">Choices change HP and score.</span>
+        </div>
+      </section>
+
+      <aside class="panel export-panel">
+        <h2>Export</h2>
+        <p>Everything is generated locally. Your scene is not uploaded.</p>
+        <button id="exportJson" type="button">⬇ Scene JSON</button>
+        <label class="file-button">⬆ Import JSON
+          <input id="importJson" type="file" accept="application/json,.json" hidden />
+        </label>
+        <button id="exportHtml" type="button">🎮 Playable HTML game</button>
+        <button id="exportPoster" type="button">🖼 Poster PNG</button>
+        <button id="exportSprites" type="button">👾 Character sprite sheet</button>
+        <button id="exportVideo" class="primary" type="button">🎬 Record WebM short</button>
+        <p id="exportStatus" class="status" role="status"></p>
+
+        <h3>Use it for</h3>
+        <ul>
+          <li>RPG / visual-novel cutscenes</li>
+          <li>Pixel story Shorts, Reels and TikTok</li>
+          <li>Game trailers and devlogs</li>
+          <li>Classroom dialogue and quizzes</li>
+          <li>Product explainers with choices</li>
+        </ul>
+
+        <h3>Keyboard</h3>
+        <p><kbd>Space</kbd> play/pause · <kbd>1</kbd>/<kbd>2</kbd> choose · <kbd>R</kbd> restart</p>
+      </aside>
+    </section>
+
+    <section id="how" class="how">
+      <article>
+        <h2>1. Write beats</h2>
+        <p>Each beat has a speaker, dialogue, action and duration. Add two choices when the viewer should decide.</p>
+      </article>
+      <article>
+        <h2>2. Playtest instantly</h2>
+        <p>The same scene runs as a mini-game with HP, score and branching results.</p>
+      </article>
+      <article>
+        <h2>3. Export everywhere</h2>
+        <p>Ship the JSON to your engine, share a playable HTML file, or record a vertical WebM for social video.</p>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <p>ShortScene is MIT-licensed. Built for creators who make both games and videos.</p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

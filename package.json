@@ -1,0 +1,1 @@
+{"description":"Turn one JSON scene into a playable mini-game cutscene and a vertical short video","keywords":["game-dev","cutscene","visual-novel","shorts","tiktok","pixel-story","creator-tools"],"license":"MIT","name":"shortscene","private":true,"scripts":{"start":"python3 -m http.server 4173","test":"node --test"},"type":"module","version":"0.1.0"}
