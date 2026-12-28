@@ -36,11 +36,12 @@ Then visit <http://localhost:4173>.
 
 1. Pick a template or write your own beats.
 2. Give each beat a speaker, dialogue, action and duration.
-3. Add two choices when the viewer/player should decide.
-4. Playtest with HP and score.
-5. Export JSON, playable HTML, poster, sprite sheet or WebM.
+3. Add two choices when the viewer/player should decide. Choice buttons and the choice result are drawn on the canvas itself, so they appear in the exported WebM short too.
+4. Branch the story: point each choice at a different beat, then let the branches converge again (see below).
+5. Playtest with HP and score.
+6. Export JSON, playable HTML, poster, sprite sheet or WebM. The standalone HTML game uses the exact same renderer as the studio preview — same theme, action animation, choices, results and branches.
 
-Keyboard: `Space` play/pause, `1`/`2` choose, `R` restart.
+Keyboard: `Space` play/pause, `1`/`2` choose, `R` restart. You can also click the choice buttons drawn on the stage.
 
 ## Scene format
 
@@ -56,20 +57,31 @@ Scenes are plain JSON, so they are easy to version, generate with scripts/AI, or
   ],
   "beats": [
     {
+      "id": "shadow",
       "speaker": "mira",
       "text": "A shadow blocks the bridge. What do we do?",
       "action": "idle",
       "duration": 3,
       "choices": [
-        { "label": "Cast Moonlight", "result": "The shadow melts into fireflies.", "score": 20, "hp": 0 },
-        { "label": "Charge through", "result": "You cross, but take damage.", "score": 10, "hp": -15 }
+        { "label": "Cast Moonlight", "result": "The shadow melts into fireflies.", "score": 20, "hp": 0, "next": "fireflies" },
+        { "label": "Charge through", "result": "You cross, but take damage.", "score": 10, "hp": -15, "next": "bite" }
       ]
-    }
+    },
+    { "id": "fireflies", "speaker": "bram", "text": "The bridge lights itself for us.", "action": "heal", "duration": 2.4, "next": "ending" },
+    { "id": "bite", "speaker": "bram", "text": "My shield has teeth marks. Worth it.", "action": "shake", "duration": 2.4, "next": "ending" },
+    { "id": "ending", "speaker": "bram", "text": "We made it.", "action": "heal", "duration": 2.6 }
   ]
 }
 ```
 
-See [`examples/`](examples/) for RPG, horror and explainer templates.
+Branching rules:
+
+- Every beat can carry an `id`. A choice with `"next": "<beatId>"` jumps to that beat; `"next": null` ends the scene.
+- A beat itself can also carry `next`, which is how two branches converge on one ending.
+- Without any `next`, playback simply falls through to the following beat — scenes written before branching existed keep working unchanged.
+- In the editor, use **Beat id**, **Then go to** and each choice's **Then go to (branch)** dropdowns. Validation flags duplicate beat ids and branch targets that do not exist.
+
+See [`examples/`](examples/) for RPG (branching), horror and explainer templates.
 
 ## Development
 
@@ -78,12 +90,18 @@ npm test
 npm start
 ```
 
-The app uses vanilla HTML/CSS/JavaScript and Canvas. The scene model in [`src/scene.js`](src/scene.js) has no dependencies and can be reused in Node or another web project.
+The app uses vanilla HTML/CSS/JavaScript and Canvas, with no build step:
+
+- [`app.js`](app.js) — scene editor and playback wiring.
+- [`src/scene.js`](src/scene.js) — scene model, validation and branch resolution; no dependencies, reusable in Node or another web project.
+- [`src/render.js`](src/render.js) — the shared canvas renderer (themes, character action animation, on-canvas choice/result overlays) used by the preview, WebM recording and standalone HTML export.
+- [`src/export.js`](src/export.js) — JSON, standalone HTML, poster, sprite sheet and WebM exporters. The standalone HTML embeds the same renderer functions, so the exported game looks and branches exactly like the preview.
 
 ## Roadmap
 
 - [ ] Upload custom character/background images
-- [ ] Branching beat graph instead of linear choices
+- [x] Branching choices with `next: beatId`
+- [ ] Visual beat-graph editor
 - [ ] Voice-over timing and SRT export
 - [ ] Godot / Unity / RPG Maker importers
 - [ ] MP4 export and caption safe-zone presets

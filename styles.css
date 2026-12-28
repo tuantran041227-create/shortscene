@@ -146,6 +146,9 @@ canvas#stage {
   background: #111;
   box-shadow: 0 24px 70px rgba(0,0,0,.45);
 }
+/* Choice buttons are painted on the canvas (so WebM recordings show
+   them) and clicked there. The DOM copies remain for keyboard and
+   screen-reader users, appearing only when focused. */
 .choice-overlay {
   position: absolute;
   left: 1rem;
@@ -153,6 +156,12 @@ canvas#stage {
   bottom: 7.2rem;
   display: grid;
   gap: .6rem;
+  opacity: 0;
+  pointer-events: none;
+}
+.choice-overlay:focus-within {
+  opacity: 1;
+  pointer-events: auto;
 }
 .choice-overlay button {
   background: rgba(8, 12, 28, .92);
