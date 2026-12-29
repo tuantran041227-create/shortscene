@@ -17,15 +17,46 @@ import {
 } from "./scene.js";
 import {
   THEME_PALETTES,
+  assetImage,
+  cameraTransform,
   choiceButtonRects,
   drawBackground,
   drawCharacter,
   drawChoiceOverlay,
+  drawImageContain,
+  drawImageCover,
+  drawLighting,
   drawResultOverlay,
   drawScene,
+  drawVfx,
+  motionTransform,
+  preloadSceneAssets,
   roundedRectPath,
   wrapText,
 } from "./render.js";
+
+export const VIDEO_EXPORT = { width: 1080, height: 1920, fps: 60 };
+export const VIDEO_MIME_CANDIDATES = {
+  mp4: ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4"],
+  webm: ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"],
+};
+
+/** Pick the first MediaRecorder mime the browser claims to support. */
+export function pickVideoMime(format, isTypeSupported) {
+  const candidates = VIDEO_MIME_CANDIDATES[format] || [];
+  if (typeof isTypeSupported !== "function") return null;
+  return candidates.find((type) => {
+    try { return isTypeSupported(type); } catch { return false; }
+  }) || null;
+}
+
+export function videoFormatSupport(recorderCtor = globalThis.MediaRecorder) {
+  const check = recorderCtor?.isTypeSupported?.bind(recorderCtor);
+  return {
+    webm: Boolean(pickVideoMime("webm", check)),
+    mp4: Boolean(pickVideoMime("mp4", check)),
+  };
+}
 
 export function slugify(value) {
   return (
@@ -62,13 +93,26 @@ export function exportSceneJson(scene) {
   );
 }
 
-export function exportPosterPng(canvas, scene) {
-  canvas.toBlob((blob) => {
+export function exportPosterPng(canvas, scene, drawFrame) {
+  const poster = document.createElement("canvas");
+  poster.width = VIDEO_EXPORT.width;
+  poster.height = VIDEO_EXPORT.height;
+  const posterCtx = poster.getContext("2d");
+  if (drawFrame) {
+    posterCtx.save();
+    posterCtx.scale(VIDEO_EXPORT.width / 540, VIDEO_EXPORT.height / 960);
+    drawFrame(posterCtx);
+    posterCtx.restore();
+  } else if (canvas) {
+    posterCtx.drawImage(canvas, 0, 0, poster.width, poster.height);
+  }
+  poster.toBlob((blob) => {
     if (blob) downloadBlob(blob, `${slugify(scene.title)}-poster.png`);
   }, "image/png");
 }
 
 export function exportSpriteSheet(scene) {
+  preloadSceneAssets(scene);
   const sheet = document.createElement("canvas");
   sheet.width = 1024;
   sheet.height = 384;
@@ -107,6 +151,7 @@ function standalonePlayerMain() {
   const ctx = canvas.getContext("2d");
   const playButton = document.getElementById("play");
   const totalDuration = sceneDuration(scene);
+  preloadSceneAssets(scene);
 
   let beatIndex = 0;
   let beatElapsed = 0;
@@ -149,10 +194,10 @@ function standalonePlayerMain() {
 
   function syncButton() {
     playButton.textContent = ended
-      ? "↺ Replay"
+      ? "↺ Chơi lại"
       : playing
-        ? "⏸ Pause"
-        : "▶ Play";
+        ? "⏸ Tạm dừng"
+        : "▶ Chơi";
   }
 
   function enterBeat(index) {
@@ -307,6 +352,14 @@ function serializedSource() {
     nextBeatIndex,
     applyChoice,
     // Renderer (src/render.js) — the same code the studio preview runs
+    assetImage,
+    preloadSceneAssets,
+    drawImageCover,
+    drawImageContain,
+    motionTransform,
+    cameraTransform,
+    drawLighting,
+    drawVfx,
     wrapText,
     roundedRectPath,
     choiceButtonRects,
@@ -318,6 +371,7 @@ function serializedSource() {
   ];
   return [
     `const THEME_PALETTES = ${JSON.stringify(THEME_PALETTES)};`,
+    `const IMAGE_CACHE = {};`,
     ...functions.map((fn) => fn.toString()),
   ]
     .join("\n\n")
@@ -331,7 +385,7 @@ export function buildStandaloneHtml(scene) {
     "<\\/script"
   );
   return `<!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -346,9 +400,9 @@ export function buildStandaloneHtml(scene) {
 </head>
 <body>
 <main>
-  <canvas id="stage" width="540" height="960" aria-label="Playable ShortScene cutscene"></canvas>
-  <button id="play" type="button">▶ Play</button>
-  <p>Click a choice on the stage, or press 1 / 2. Space plays/pauses, R restarts.</p>
+  <canvas id="stage" width="540" height="960" aria-label="Cutscene ShortScene chơi được"></canvas>
+  <button id="play" type="button">▶ Chơi</button>
+  <p>Bấm lựa chọn trên sân khấu hoặc nhấn 1 / 2. Space: chơi/tạm dừng, R: chơi lại.</p>
 </main>
 <script>
 const scene = ${data};
@@ -369,30 +423,39 @@ export function exportStandaloneHtml(scene) {
 }
 
 /**
- * Start recording the stage canvas to WebM. The caller drives playback
- * (including auto-choosing during recording) and calls the returned
- * stop function when the scene ends. Returns null when the browser
- * cannot record canvas video.
+ * Start recording a canvas to video at up to 60 fps. The caller drives
+ * playback (including auto-choosing during recording) and calls the
+ * returned stop function when the scene ends. Returns null when the
+ * browser cannot record the requested format — MP4 in particular is
+ * only available where MediaRecorder supports video/mp4 (some Chrome
+ * and Safari versions); elsewhere the caller should offer WebM.
+ * The requested frame rate is a ceiling: the real rate depends on the
+ * browser, device and scene complexity, so 60 fps is not guaranteed.
  */
-export function recordWebm(canvas, filename, { onStatus, onDone } = {}) {
+export function recordCanvasVideo(canvas, filename, { format = "webm", fps = VIDEO_EXPORT.fps, onStatus, onDone } = {}) {
   if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
-    onStatus?.("This browser does not support canvas video recording. Try Chrome or Edge.");
+    onStatus?.("Trình duyệt này không ghi được video từ canvas. Hãy thử Chrome hoặc Edge.");
     return null;
   }
-  const stream = canvas.captureStream(30);
-  const mimeType = [
-    "video/webm;codecs=vp9",
-    "video/webm;codecs=vp8",
-    "video/webm",
-  ].find((type) => MediaRecorder.isTypeSupported(type));
+  const mimeType = pickVideoMime(format, MediaRecorder.isTypeSupported.bind(MediaRecorder));
+  if (!mimeType) {
+    onStatus?.(format === "mp4"
+      ? "Trình duyệt này không hỗ trợ xuất MP4 trực tiếp. Hãy xuất WebM (vẫn 1080×1920) hoặc thử Chrome/Safari mới hơn."
+      : "Trình duyệt này không hỗ trợ ghi WebM.");
+    return null;
+  }
+  const stream = canvas.captureStream(fps);
   const chunks = [];
-  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+  const recorder = new MediaRecorder(stream, {
+    mimeType,
+    videoBitsPerSecond: 12_000_000,
+  });
   recorder.addEventListener("dataavailable", (event) => {
     if (event.data.size) chunks.push(event.data);
   });
   recorder.addEventListener("stop", () => {
-    downloadBlob(new Blob(chunks, { type: mimeType || "video/webm" }), filename);
-    onDone?.();
+    downloadBlob(new Blob(chunks, { type: mimeType }), filename);
+    onDone?.(mimeType);
   });
   recorder.start(250);
   let stopped = false;
@@ -401,4 +464,8 @@ export function recordWebm(canvas, filename, { onStatus, onDone } = {}) {
     stopped = true;
     if (recorder.state !== "inactive") recorder.stop();
   };
+}
+
+export function recordWebm(canvas, filename, options = {}) {
+  return recordCanvasVideo(canvas, filename, { ...options, format: "webm" });
 }

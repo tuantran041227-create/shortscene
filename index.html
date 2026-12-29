@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="ShortScene turns one JSON scene into a playable mini-game cutscene and a vertical short video." />
-  <title>ShortScene — playable cutscenes & vertical shorts</title>
+  <meta name="description" content="ShortScene biến một cảnh JSON thành cutscene game chơi được và video dọc 1080×1920." />
+  <title>ShortScene — cutscene chơi được & video dọc</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -13,66 +13,79 @@
       <span class="brand-mark">▶</span>
       <span>ShortScene</span>
     </a>
-    <p>One scene. Play it as a game. Export it as a short.</p>
+    <p data-i18n="tagline">Một cảnh. Chơi như game. Xuất thành video ngắn.</p>
     <nav>
-      <a href="#studio">Studio</a>
-      <a href="#how">How it works</a>
+      <a href="#studio" data-i18n="navStudio">Studio</a>
+      <a href="#how" data-i18n="navHow">Cách hoạt động</a>
       <a href="https://github.com/tuantran041227-create/shortscene">GitHub</a>
+      <button id="langToggle" class="small" type="button" aria-label="Switch language / Đổi ngôn ngữ">EN</button>
     </nav>
   </header>
 
   <main>
     <section class="hero">
       <div>
-        <p class="eyebrow">Free · open source · no account · runs in your browser</p>
-        <h1>Make a cutscene people can play — then post it as a Short.</h1>
-        <p class="lede">ShortScene is a tiny studio for indie game devs, pixel-story creators, teachers and short-form video makers. Write dialogue, add choices, preview a 9:16 animated scene, export JSON, a playable HTML file, a poster, a sprite sheet or a WebM video.</p>
+        <p class="eyebrow" data-i18n="eyebrow">Miễn phí · mã nguồn mở · không tài khoản · chạy trên trình duyệt</p>
+        <h1 data-i18n="heroTitle">Làm cutscene người xem chơi được — rồi đăng thành Short.</h1>
+        <p class="lede" data-i18n="heroLede">ShortScene là studio nhỏ cho dev game indie, người làm truyện pixel, giáo viên và người làm video ngắn. Viết thoại, thêm lựa chọn, nhập nhân vật/bối cảnh riêng, xem trước cảnh dọc 9:16, rồi xuất JSON, file HTML chơi được, poster, sprite sheet hoặc video dọc 1080×1920.</p>
         <div class="hero-actions">
-          <a class="button primary" href="#studio">Open the studio</a>
-          <button class="button" id="heroPlay" type="button">Play the demo</button>
+          <a class="button primary" href="#studio" data-i18n="openStudio">Mở studio</a>
+          <button class="button" id="heroPlay" type="button" data-i18n="playDemo">Chơi bản demo</button>
         </div>
       </div>
       <div class="hero-card" aria-hidden="true">
-        <span>🎮 Game cutscene</span>
+        <span data-i18n="heroGame">🎮 Cutscene game</span>
         <strong>＋</strong>
-        <span>📱 Vertical short</span>
-        <small>same JSON scene</small>
+        <span data-i18n="heroShort">📱 Video dọc</span>
+        <small data-i18n="heroSame">cùng một cảnh JSON</small>
       </div>
     </section>
 
-    <section id="studio" class="studio" aria-label="ShortScene studio">
+    <section id="studio" class="studio" aria-label="Studio ShortScene">
       <aside class="panel editor">
         <div class="panel-head">
           <div>
-            <h2>Scene editor</h2>
-            <p>Autosaves locally in this browser.</p>
+            <h2 data-i18n="editorTitle">Trình sửa cảnh</h2>
+            <p data-i18n="editorSub">Tự lưu trên trình duyệt này. Ảnh riêng nằm trong file cảnh, không upload đi đâu.</p>
           </div>
-          <select id="templateSelect" aria-label="Load template">
-            <option value="rpg">Template: RPG quest</option>
-            <option value="horror">Template: Horror choice</option>
-            <option value="explainer">Template: Explainer</option>
+          <select id="templateSelect" aria-label="Tải mẫu / Load template">
+            <option value="rpg" data-i18n="templateRpg">Mẫu: Nhiệm vụ RPG</option>
+            <option value="horror" data-i18n="templateHorror">Mẫu: Lựa chọn kinh dị</option>
+            <option value="explainer" data-i18n="templateExplainer">Mẫu: Giải thích</option>
           </select>
         </div>
 
-        <label>Title
+        <label><span data-i18n="title">Tiêu đề</span>
           <input id="titleInput" maxlength="80" />
         </label>
-        <label>Theme
+        <label><span data-i18n="theme">Chủ đề nền</span>
           <select id="themeSelect">
-            <option value="village">Village</option>
-            <option value="night">Moonlit night</option>
-            <option value="dungeon">Dungeon</option>
-            <option value="space">Space</option>
-            <option value="sunset">Sunset</option>
+            <option value="village" data-i18n="themeVillage">Làng quê</option>
+            <option value="night" data-i18n="themeNight">Đêm trăng</option>
+            <option value="dungeon" data-i18n="themeDungeon">Hầm ngục</option>
+            <option value="space" data-i18n="themeSpace">Vũ trụ</option>
+            <option value="sunset" data-i18n="themeSunset">Hoàng hôn</option>
           </select>
         </label>
 
-        <h3>Characters</h3>
+        <div class="asset-box">
+          <strong data-i18n="sceneBackground">Ảnh bối cảnh riêng (toàn cảnh)</strong>
+          <p class="hint" data-i18n="backgroundHint">PNG/WebP/JPG, nên dưới ~1,8 MB mỗi ảnh. Ảnh được nhúng vào cảnh và file HTML xuất ra; trình duyệt chỉ lưu được khoảng 5 MB cho cả dự án.</p>
+          <div class="row-actions">
+            <label class="file-button"><span data-i18n="uploadImage">⬆ Tải ảnh lên</span>
+              <input id="sceneBackgroundInput" type="file" accept="image/png,image/webp,image/jpeg" hidden />
+            </label>
+            <button id="sceneBackgroundRemove" class="small" type="button" data-i18n="removeImage">Xóa ảnh</button>
+          </div>
+          <p id="sceneBackgroundName" class="hint"></p>
+        </div>
+
+        <h3 data-i18n="characters">Nhân vật</h3>
         <div id="characters"></div>
 
         <div class="row-between">
-          <h3>Beats</h3>
-          <button id="addBeat" class="small" type="button">＋ Add beat</button>
+          <h3 data-i18n="beats">Các nhịp (beat)</h3>
+          <button id="addBeat" class="small" type="button" data-i18n="addBeat">＋ Thêm nhịp</button>
         </div>
         <div id="beats"></div>
         <p id="validation" class="validation" role="status"></p>
@@ -80,67 +93,69 @@
 
       <section class="panel stage-panel">
         <div class="stage-wrap">
-          <canvas id="stage" width="540" height="960" aria-label="Animated scene preview"></canvas>
+          <canvas id="stage" width="540" height="960" aria-label="Xem trước cảnh"></canvas>
           <div id="choiceOverlay" class="choice-overlay" hidden></div>
         </div>
         <div class="transport">
-          <button id="playPause" class="primary" type="button">▶ Play</button>
-          <button id="restart" type="button">↺ Restart</button>
-          <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Scene timeline" />
+          <button id="playPause" class="primary" type="button">▶ Chơi</button>
+          <button id="restart" type="button" data-i18n="restart">↺ Chơi lại</button>
+          <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Dòng thời gian cảnh" />
           <span id="timeLabel">0.0 / 0.0s</span>
         </div>
         <div class="stats">
           <span>❤️ HP <strong id="hpLabel">100</strong></span>
-          <span>⭐ Score <strong id="scoreLabel">0</strong></span>
-          <span id="resultLabel">Choices change HP and score.</span>
+          <span>⭐ <span data-i18n="score">Điểm</span> <strong id="scoreLabel">0</strong></span>
+          <span id="resultLabel">Lựa chọn làm đổi HP và điểm.</span>
         </div>
       </section>
 
       <aside class="panel export-panel">
-        <h2>Export</h2>
-        <p>Everything is generated locally. Your scene is not uploaded.</p>
-        <button id="exportJson" type="button">⬇ Scene JSON</button>
-        <label class="file-button">⬆ Import JSON
+        <h2 data-i18n="exportTitle">Xuất file</h2>
+        <p data-i18n="exportSub">Mọi thứ tạo ngay trên máy này. Cảnh của bạn không bị upload.</p>
+        <button id="exportJson" type="button" data-i18n="exportJson">⬇ JSON cảnh</button>
+        <label class="file-button"><span data-i18n="importJson">⬆ Nhập JSON</span>
           <input id="importJson" type="file" accept="application/json,.json" hidden />
         </label>
-        <button id="exportHtml" type="button">🎮 Playable HTML game</button>
-        <button id="exportPoster" type="button">🖼 Poster PNG</button>
-        <button id="exportSprites" type="button">👾 Character sprite sheet</button>
-        <button id="exportVideo" class="primary" type="button">🎬 Record WebM short</button>
+        <button id="exportHtml" type="button" data-i18n="exportHtml">🎮 Game HTML chơi được</button>
+        <button id="exportPoster" type="button" data-i18n="exportPoster">🖼 Poster PNG 1080×1920</button>
+        <button id="exportSprites" type="button" data-i18n="exportSprites">👾 Sprite sheet nhân vật</button>
+        <button id="exportVideo" class="primary" type="button" data-i18n="exportWebm">🎬 Ghi WebM 1080×1920 (tối đa 60 FPS)</button>
+        <button id="exportMp4" type="button" data-i18n="exportMp4">🎬 Ghi MP4 1080×1920 (tối đa 60 FPS)</button>
+        <p id="mp4Hint" class="hint"></p>
         <p id="exportStatus" class="status" role="status"></p>
 
-        <h3>Use it for</h3>
+        <h3 data-i18n="useFor">Dùng để làm</h3>
         <ul>
-          <li>RPG / visual-novel cutscenes</li>
-          <li>Pixel story Shorts, Reels and TikTok</li>
-          <li>Game trailers and devlogs</li>
-          <li>Classroom dialogue and quizzes</li>
-          <li>Product explainers with choices</li>
+          <li data-i18n="use1">Cutscene RPG / visual novel</li>
+          <li data-i18n="use2">Truyện pixel cho Shorts, Reels, TikTok</li>
+          <li data-i18n="use3">Trailer và devlog game</li>
+          <li data-i18n="use4">Hội thoại, câu đố trên lớp</li>
+          <li data-i18n="use5">Video giải thích sản phẩm có lựa chọn</li>
         </ul>
 
-        <h3>Keyboard</h3>
-        <p><kbd>Space</kbd> play/pause · <kbd>1</kbd>/<kbd>2</kbd> choose · <kbd>R</kbd> restart</p>
+        <h3 data-i18n="keyboard">Phím tắt</h3>
+        <p><kbd>Space</kbd> <span data-i18n="keyboardHint">chơi/tạm dừng · chọn · chơi lại</span> · <kbd>1</kbd>/<kbd>2</kbd> · <kbd>R</kbd></p>
       </aside>
     </section>
 
     <section id="how" class="how">
       <article>
-        <h2>1. Write beats</h2>
-        <p>Each beat has a speaker, dialogue, action and duration. Add two choices when the viewer should decide.</p>
+        <h2 data-i18n="how1Title">1. Viết các nhịp</h2>
+        <p data-i18n="how1">Mỗi nhịp có người nói, thoại, hành động, chuyển động, camera, ánh sáng, VFX và thời lượng. Tải nhân vật/bối cảnh riêng của bạn lên nếu muốn.</p>
       </article>
       <article>
-        <h2>2. Playtest instantly</h2>
-        <p>The same scene runs as a mini-game with HP, score and real branching: each choice can jump to a different beat.</p>
+        <h2 data-i18n="how2Title">2. Chơi thử ngay</h2>
+        <p data-i18n="how2">Cùng một cảnh chạy như game mini với HP, điểm và rẽ nhánh thật: mỗi lựa chọn có thể nhảy tới nhịp khác.</p>
       </article>
       <article>
-        <h2>3. Export everywhere</h2>
-        <p>Ship the JSON to your engine, share a playable HTML file with the same look and branches, or record a vertical WebM — choices and results are drawn into the video.</p>
+        <h2 data-i18n="how3Title">3. Xuất đi khắp nơi</h2>
+        <p data-i18n="how3">Gửi JSON cho engine của bạn, chia sẻ file HTML chơi được giữ nguyên hình/nhánh, hoặc ghi video dọc 1080×1920 — lựa chọn và kết quả nằm ngay trong video.</p>
       </article>
     </section>
   </main>
 
   <footer>
-    <p>ShortScene is MIT-licensed. Built for creators who make both games and videos.</p>
+    <p data-i18n="footer">ShortScene dùng giấy phép MIT. Làm cho người vừa làm game vừa làm video.</p>
   </footer>
 
   <script type="module" src="app.js"></script>

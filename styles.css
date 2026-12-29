@@ -196,3 +196,18 @@ footer { text-align: center; color: var(--muted); padding: 2rem 1rem 3rem; }
   .transport span { grid-column: 1 / -1; text-align: center; }
   .grid-3 { grid-template-columns: 1fr; }
 }
+
+.asset-box {
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  padding: .75rem;
+  margin: .8rem 0;
+  background: rgba(13, 19, 40, .45);
+}
+.asset-box strong { color: var(--text); font-size: .92rem; }
+.hint { color: var(--muted); font-size: .85rem; line-height: 1.5; }
+.row-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
+.row-actions .file-button { padding: .5rem .8rem; }
+.check-label { display: flex; gap: .5rem; align-items: center; }
+.check-label input { width: auto; margin: 0; }
+.topbar nav { align-items: center; }

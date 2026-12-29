@@ -6,6 +6,11 @@
  */
 import {
   ACTIONS,
+  CAMERAS,
+  LIGHTINGS,
+  MAX_ASSET_DATA_URL_LENGTH,
+  MOTIONS,
+  VFX,
   applyChoice,
   beatAtTime,
   beatStartTime,
@@ -15,14 +20,17 @@ import {
   sceneDuration,
   validateScene,
 } from "./src/scene.js";
-import { choiceButtonRects, drawScene } from "./src/render.js";
+import { choiceButtonRects, drawScene, preloadSceneAssets } from "./src/render.js";
+import { translate } from "./src/i18n.js";
 import {
   exportPosterPng,
   exportSceneJson,
   exportSpriteSheet,
   exportStandaloneHtml,
-  recordWebm,
+  recordCanvasVideo,
   slugify,
+  VIDEO_EXPORT,
+  videoFormatSupport,
 } from "./src/export.js";
 
 const TEMPLATES = {
@@ -113,7 +121,9 @@ let ended = false;
 let waitingForChoice = false;
 let answeredThisVisit = false;
 let resultOverlay = null;
-let gameState = { hp: 100, score: 0, result: "Choices change HP and score." };
+let lang = localStorage.getItem("shortscene-lang") === "en" ? "en" : "vi";
+const t = (key) => translate(lang, key);
+let gameState = { hp: 100, score: 0, result: t("choicesHint") };
 let lastFrame = performance.now();
 let recording = null;
 
@@ -128,8 +138,84 @@ function loadScene() {
 }
 
 function saveScene() {
-  localStorage.setItem("shortscene-project", JSON.stringify(scene));
+  try {
+    localStorage.setItem("shortscene-project", JSON.stringify(scene));
+  } catch {
+    setStatus(t("saveFailed"));
+  }
   renderValidation();
+}
+
+const OPTION_LABELS = {
+  none: ["Không", "None"],
+  "enter-left": ["Đi vào từ trái", "Enter from left"],
+  "enter-right": ["Đi vào từ phải", "Enter from right"],
+  hop: ["Nhảy", "Hop"],
+  shake: ["Rung", "Shake"],
+  "zoom-in": ["Phóng to dần", "Zoom in"],
+  "zoom-out": ["Thu nhỏ dần", "Zoom out"],
+  "fade-in": ["Hiện dần", "Fade in"],
+  "pan-left": ["Lia trái", "Pan left"],
+  "pan-right": ["Lia phải", "Pan right"],
+  day: ["Ban ngày", "Day"],
+  sunset: ["Hoàng hôn", "Sunset"],
+  night: ["Ban đêm", "Night"],
+  dark: ["Tối", "Dark"],
+  rain: ["Mưa", "Rain"],
+  snow: ["Tuyết", "Snow"],
+  sparks: ["Tia lửa", "Sparks"],
+  flash: ["Chớp sáng", "Flash"],
+  idle: ["Đứng yên", "Idle"],
+  attack: ["Tấn công", "Attack"],
+  heal: ["Hồi phục", "Heal"],
+  flee: ["Bỏ chạy", "Flee"],
+};
+
+function optionLabel(value) {
+  const pair = OPTION_LABELS[value];
+  return pair ? pair[lang === "en" ? 1 : 0] : value;
+}
+
+function enumOptions(values, current) {
+  return values
+    .map((value) => `<option value="${value}" ${current === value ? "selected" : ""}>${optionLabel(value)}</option>`)
+    .join("");
+}
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    element.textContent = t(element.dataset.i18n);
+  });
+  $("#langToggle").textContent = t("langToggle");
+  const support = videoFormatSupport();
+  $("#mp4Hint").textContent = support.mp4 ? "" : t("mp4Unsupported");
+}
+
+function readImageFile(file, apply) {
+  if (!file) return;
+  if (!["image/png", "image/webp", "image/jpeg"].includes(file.type)) {
+    setStatus(t("imageBadType"));
+    return;
+  }
+  if (file.size > 1_900_000) {
+    setStatus(t("imageTooBig"));
+    return;
+  }
+  const reader = new FileReader();
+  reader.addEventListener("load", () => {
+    const dataUrl = String(reader.result || "");
+    if (dataUrl.length > MAX_ASSET_DATA_URL_LENGTH) {
+      setStatus(t("imageTooBig"));
+      return;
+    }
+    apply(dataUrl);
+    preloadSceneAssets(scene, draw);
+    saveScene();
+    renderEditor();
+    draw();
+  });
+  reader.readAsDataURL(file);
 }
 
 function escapeHtml(value) {
@@ -143,7 +229,7 @@ function escapeHtml(value) {
 function nextOptions(currentNext, defaultLabel) {
   const options = [
     `<option value="" ${currentNext === undefined ? "selected" : ""}>${defaultLabel}</option>`,
-    `<option value="__end__" ${currentNext === null ? "selected" : ""}>End scene</option>`,
+    `<option value="__end__" ${currentNext === null ? "selected" : ""}>${t("endScene")}</option>`,
   ];
   scene.beats.forEach((beat, index) => {
     if (!beat.id) return;
@@ -158,28 +244,54 @@ function renderEditor() {
   ensureBeatIds(scene);
   $("#titleInput").value = scene.title;
   $("#themeSelect").value = scene.theme;
+  $("#sceneBackgroundName").textContent = scene.backgroundImage ? "✓ PNG/WebP/JPG" : "";
+  $("#sceneBackgroundRemove").disabled = !scene.backgroundImage;
 
   $("#characters").innerHTML = scene.characters
     .map(
       (character, index) => `
         <div class="character-card">
           <div class="grid-3">
-            <label>Name
+            <label>${t("name")}
               <input data-character="${index}" data-field="name" value="${escapeHtml(character.name)}" maxlength="24" />
             </label>
-            <label>Emoji
+            <label>${t("emoji")}
               <input data-character="${index}" data-field="emoji" value="${escapeHtml(character.emoji)}" maxlength="4" />
             </label>
-            <label>Color
+            <label>${t("color")}
               <input data-character="${index}" data-field="color" type="color" value="${escapeHtml(character.color)}" />
             </label>
           </div>
-          <label>Side
+          <label>${t("side")}
             <select data-character="${index}" data-field="side">
-              <option value="left" ${character.side === "left" ? "selected" : ""}>Left</option>
-              <option value="right" ${character.side === "right" ? "selected" : ""}>Right</option>
+              <option value="left" ${character.side === "left" ? "selected" : ""}>${t("left")}</option>
+              <option value="right" ${character.side === "right" ? "selected" : ""}>${t("right")}</option>
             </select>
           </label>
+          <div class="asset-box">
+            <strong>${t("characterImage")}</strong>
+            <div class="row-actions">
+              <label class="file-button">${t("uploadImage")}
+                <input data-character-image="${index}" type="file" accept="image/png,image/webp,image/jpeg" hidden />
+              </label>
+              <button class="small" data-remove-character-image="${index}" type="button" ${character.image ? "" : "disabled"}>${t("removeImage")}</button>
+            </div>
+            <div class="grid-3">
+              <label>${t("imageScale")}
+                <input data-character="${index}" data-field="imageScale" type="number" min="0.2" max="3" step="0.05" value="${Number(character.imageScale || 1)}" />
+              </label>
+              <label>${t("offsetX")}
+                <input data-character="${index}" data-field="offsetX" type="number" min="-540" max="540" step="5" value="${Number(character.offsetX || 0)}" />
+              </label>
+              <label>${t("offsetY")}
+                <input data-character="${index}" data-field="offsetY" type="number" min="-540" max="540" step="5" value="${Number(character.offsetY || 0)}" />
+              </label>
+            </div>
+            <label class="check-label">
+              <input data-character="${index}" data-field="flip" type="checkbox" ${character.flip ? "checked" : ""} />
+              ${t("flip")}
+            </label>
+          </div>
         </div>`
     )
     .join("");
@@ -192,62 +304,86 @@ function renderEditor() {
             `<option value="${escapeHtml(character.id)}" ${beat.speaker === character.id ? "selected" : ""}>${escapeHtml(character.name)}</option>`
         )
         .join("");
-      const actionOptions = ACTIONS.map(
-        (action) => `<option value="${action}" ${beat.action === action ? "selected" : ""}>${action}</option>`
-      ).join("");
+      const actionOptions = enumOptions(ACTIONS, beat.action || "idle");
       const choices = beat.choices
         ? `<div class="choice-editor">
             ${beat.choices
               .map(
                 (choice, choiceIndex) => `
                   <div class="grid-2">
-                    <label>Choice ${choiceIndex + 1}
+                    <label>${t("choice")} ${choiceIndex + 1}
                       <input data-beat="${index}" data-choice="${choiceIndex}" data-field="label" value="${escapeHtml(choice.label)}" />
                     </label>
-                    <label>Result
+                    <label>${t("result")}
                       <input data-beat="${index}" data-choice="${choiceIndex}" data-field="result" value="${escapeHtml(choice.result)}" />
                     </label>
-                    <label>Score change
+                    <label>${t("scoreChange")}
                       <input data-beat="${index}" data-choice="${choiceIndex}" data-field="score" type="number" value="${Number(choice.score || 0)}" />
                     </label>
-                    <label>HP change
+                    <label>${t("hpChange")}
                       <input data-beat="${index}" data-choice="${choiceIndex}" data-field="hp" type="number" value="${Number(choice.hp || 0)}" />
                     </label>
-                    <label>Then go to (branch)
-                      <select data-beat="${index}" data-choice="${choiceIndex}" data-field="next">${nextOptions(choice.next, "Next beat")}</select>
+                    <label>${t("branchTo")}
+                      <select data-beat="${index}" data-choice="${choiceIndex}" data-field="next">${nextOptions(choice.next, t("nextBeat"))}</select>
                     </label>
                   </div>`
               )
               .join("")}
-            <button class="small" data-remove-choices="${index}" type="button">Remove choices</button>
+            <button class="small" data-remove-choices="${index}" type="button">${t("removeChoices")}</button>
           </div>`
-        : `<button class="small" data-add-choices="${index}" type="button">＋ Add player choice</button>`;
+        : `<button class="small" data-add-choices="${index}" type="button">${t("addChoice")}</button>`;
       return `
         <article class="beat-card">
           <div class="row-between">
-            <strong>Beat ${index + 1}</strong>
-            <button class="small" data-delete-beat="${index}" type="button" ${scene.beats.length <= 1 ? "disabled" : ""}>Delete</button>
+            <strong>${t("beat")} ${index + 1}</strong>
+            <button class="small" data-delete-beat="${index}" type="button" ${scene.beats.length <= 1 ? "disabled" : ""}>${t("delete")}</button>
           </div>
           <div class="grid-3">
-            <label>Speaker
+            <label>${t("speaker")}
               <select data-beat="${index}" data-field="speaker">${speakerOptions}</select>
             </label>
-            <label>Action
+            <label>${t("action")}
               <select data-beat="${index}" data-field="action">${actionOptions}</select>
             </label>
-            <label>Seconds
+            <label>${t("seconds")}
               <input data-beat="${index}" data-field="duration" type="number" min="0.8" max="12" step="0.1" value="${Number(beat.duration)}" />
             </label>
           </div>
           <div class="grid-2">
-            <label>Beat id
+            <label>${t("beatId")}
               <input data-beat="${index}" data-field="id" value="${escapeHtml(beat.id || "")}" maxlength="40" />
             </label>
-            <label>Then go to
-              <select data-beat="${index}" data-field="next">${nextOptions(beat.next, "Next beat")}</select>
+            <label>${t("thenGoTo")}
+              <select data-beat="${index}" data-field="next">${nextOptions(beat.next, t("nextBeat"))}</select>
             </label>
           </div>
-          <label>Dialogue / caption
+          <div class="grid-3">
+            <label>${t("motion")}
+              <select data-beat="${index}" data-field="motion">${enumOptions(MOTIONS, beat.motion || "none")}</select>
+            </label>
+            <label>${t("motionSeconds")}
+              <input data-beat="${index}" data-field="motionDuration" type="number" min="0.1" max="30" step="0.1" value="${Number(beat.motionDuration || beat.duration)}" />
+            </label>
+            <label>${t("camera")}
+              <select data-beat="${index}" data-field="camera">${enumOptions(CAMERAS, beat.camera || "none")}</select>
+            </label>
+            <label>${t("lighting")}
+              <select data-beat="${index}" data-field="lighting">${enumOptions(LIGHTINGS, beat.lighting || "none")}</select>
+            </label>
+            <label>${t("vfx")}
+              <select data-beat="${index}" data-field="vfx">${enumOptions(VFX, beat.vfx || "none")}</select>
+            </label>
+          </div>
+          <div class="asset-box">
+            <strong>${t("beatBackground")}</strong>
+            <div class="row-actions">
+              <label class="file-button">${t("uploadImage")}
+                <input data-beat-background="${index}" type="file" accept="image/png,image/webp,image/jpeg" hidden />
+              </label>
+              <button class="small" data-remove-beat-background="${index}" type="button" ${beat.backgroundImage ? "" : "disabled"}>${t("removeImage")}</button>
+            </div>
+          </div>
+          <label>${t("dialogue")}
             <textarea data-beat="${index}" data-field="text" maxlength="220">${escapeHtml(beat.text)}</textarea>
           </label>
           ${choices}
@@ -270,7 +406,10 @@ function bindEditorEvents() {
   document.querySelectorAll("[data-character]").forEach((input) => {
     input.addEventListener("input", () => {
       const character = scene.characters[Number(input.dataset.character)];
-      character[input.dataset.field] = input.value;
+      const field = input.dataset.field;
+      if (field === "flip") character.flip = input.checked;
+      else if (["imageScale", "offsetX", "offsetY"].includes(field)) character[field] = Number(input.value);
+      else character[field] = input.value;
       saveScene();
       draw();
     });
@@ -291,8 +430,8 @@ function bindEditorEvents() {
         } else {
           choice[field] = input.value;
         }
-      } else if (field === "duration") {
-        beat.duration = Number(input.value);
+      } else if (field === "duration" || field === "motionDuration") {
+        beat[field] = Number(input.value);
       } else if (field === "next") {
         const next = parseNextValue(input.value);
         if (next === undefined) delete beat.next;
@@ -321,6 +460,32 @@ function bindEditorEvents() {
     }
   });
 
+  document.querySelectorAll("[data-character-image]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const character = scene.characters[Number(input.dataset.characterImage)];
+      readImageFile(input.files?.[0], (dataUrl) => { character.image = dataUrl; });
+      input.value = "";
+    });
+  });
+  document.querySelectorAll("[data-remove-character-image]").forEach((button) => {
+    button.addEventListener("click", () => {
+      delete scene.characters[Number(button.dataset.removeCharacterImage)].image;
+      saveScene(); renderEditor(); draw();
+    });
+  });
+  document.querySelectorAll("[data-beat-background]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const beat = scene.beats[Number(input.dataset.beatBackground)];
+      readImageFile(input.files?.[0], (dataUrl) => { beat.backgroundImage = dataUrl; });
+      input.value = "";
+    });
+  });
+  document.querySelectorAll("[data-remove-beat-background]").forEach((button) => {
+    button.addEventListener("click", () => {
+      delete scene.beats[Number(button.dataset.removeBeatBackground)].backgroundImage;
+      saveScene(); renderEditor(); draw();
+    });
+  });
   document.querySelectorAll("[data-delete-beat]").forEach((button) => {
     button.addEventListener("click", () => {
       const [removed] = scene.beats.splice(Number(button.dataset.deleteBeat), 1);
@@ -341,8 +506,8 @@ function bindEditorEvents() {
   document.querySelectorAll("[data-add-choices]").forEach((button) => {
     button.addEventListener("click", () => {
       scene.beats[Number(button.dataset.addChoices)].choices = [
-        { label: "Choice A", result: "Something good happens. +10 score.", score: 10, hp: 0 },
-        { label: "Choice B", result: "It works, but it costs you. −10 HP.", score: 0, hp: -10 },
+        { label: t("choiceA"), result: t("choiceAResult"), score: 10, hp: 0 },
+        { label: t("choiceB"), result: t("choiceBResult"), score: 0, hp: -10 },
       ];
       resetPlayback();
       saveScene();
@@ -365,8 +530,9 @@ function renderValidation() {
   element.className = `validation ${errors.length ? "error" : "ok"}`;
   element.textContent = errors.length
     ? errors.join(" ")
-    : `✓ Valid scene · ${scene.beats.length} beats · ${sceneDuration(scene).toFixed(1)} seconds`;
+    : `${t("validScene")} · ${scene.beats.length} ${t("beatsWord")} · ${sceneDuration(scene).toFixed(1)} ${t("secondsWord")}`;
   $("#exportVideo").disabled = errors.length > 0 || Boolean(recording);
+  $("#exportMp4").disabled = errors.length > 0 || Boolean(recording) || !videoFormatSupport().mp4;
   $("#exportHtml").disabled = errors.length > 0;
 }
 
@@ -388,9 +554,9 @@ function activeOverlay() {
   return null;
 }
 
-function draw() {
+function currentView() {
   const duration = sceneDuration(scene);
-  drawScene(ctx, scene, {
+  return {
     beatIndex,
     beatTime: beatElapsed,
     time: animationTime,
@@ -398,13 +564,25 @@ function draw() {
     score: gameState.score,
     progress: duration ? linearTime() / duration : 0,
     overlay: activeOverlay(),
-  });
+    onAssetLoad: () => draw(),
+  };
+}
+
+function draw() {
+  drawScene(ctx, scene, currentView());
+  if (recording?.exportCtx) {
+    const exportCtx = recording.exportCtx;
+    exportCtx.save();
+    exportCtx.scale(VIDEO_EXPORT.width / 540, VIDEO_EXPORT.height / 960);
+    drawScene(exportCtx, scene, currentView());
+    exportCtx.restore();
+  }
   updateTransport();
 }
 
 function updateTransport() {
   const duration = sceneDuration(scene);
-  $("#playPause").textContent = ended ? "↺ Replay" : playing ? "⏸ Pause" : "▶ Play";
+  $("#playPause").textContent = ended ? t("replay") : playing ? t("pause") : t("play");
   $("#scrub").value = duration ? Math.round((linearTime() / duration) * 1000) : 0;
   $("#timeLabel").textContent = `${linearTime().toFixed(1)} / ${duration.toFixed(1)}s`;
   $("#hpLabel").textContent = gameState.hp;
@@ -424,7 +602,7 @@ function resetPlayback() {
   playing = false;
   ended = false;
   resultOverlay = null;
-  gameState = { hp: 100, score: 0, result: "Choices change HP and score." };
+  gameState = { hp: 100, score: 0, result: t("choicesHint") };
   enterBeat(0);
   draw();
 }
@@ -532,23 +710,32 @@ function finishRecording() {
   active.stop();
 }
 
-function exportVideo() {
+function exportVideo(format = "webm") {
   resetPlayback();
-  const stop = recordWebm(canvas, `${slugify(scene.title)}.webm`, {
+  preloadSceneAssets(scene, draw);
+  const exportCanvas = document.createElement("canvas");
+  exportCanvas.width = VIDEO_EXPORT.width;
+  exportCanvas.height = VIDEO_EXPORT.height;
+  const exportCtx = exportCanvas.getContext("2d");
+  const stop = recordCanvasVideo(exportCanvas, `${slugify(scene.title)}.${format}`, {
+    format,
+    fps: VIDEO_EXPORT.fps,
     onStatus: setStatus,
     onDone: () => {
-      setStatus("WebM short downloaded. Choices and results are drawn into the video; the first option was auto-selected while recording.");
+      setStatus(t(format === "mp4" ? "recordedMp4" : "recordedWebm"));
       renderValidation();
     },
   });
   if (!stop) return;
   recording = {
     stop,
+    exportCanvas,
+    exportCtx,
     startedAt: performance.now(),
     maxMs: Math.max(45000, sceneDuration(scene) * 3000),
   };
   playing = true;
-  setStatus("Recording the full scene… keep this tab visible.");
+  setStatus(t("recording"));
   renderValidation();
   draw();
 }
@@ -563,6 +750,21 @@ $("#themeSelect").addEventListener("change", (event) => {
   saveScene();
   draw();
 });
+$("#langToggle").addEventListener("click", () => {
+  lang = lang === "vi" ? "en" : "vi";
+  localStorage.setItem("shortscene-lang", lang);
+  applyLanguage();
+  renderEditor();
+  updateTransport();
+});
+$("#sceneBackgroundInput").addEventListener("change", (event) => {
+  readImageFile(event.target.files?.[0], (dataUrl) => { scene.backgroundImage = dataUrl; });
+  event.target.value = "";
+});
+$("#sceneBackgroundRemove").addEventListener("click", () => {
+  delete scene.backgroundImage;
+  saveScene(); renderEditor(); draw();
+});
 $("#templateSelect").addEventListener("change", (event) => {
   scene = ensureBeatIds(cloneScene(TEMPLATES[event.target.value]));
   resetPlayback();
@@ -572,7 +774,7 @@ $("#templateSelect").addEventListener("change", (event) => {
 $("#addBeat").addEventListener("click", () => {
   scene.beats.push({
     speaker: scene.characters[0].id,
-    text: "New line. Make it count.",
+    text: t("newLine"),
     action: "idle",
     duration: 2.4,
   });
@@ -619,22 +821,23 @@ canvas.addEventListener("click", (event) => {
 });
 $("#exportJson").addEventListener("click", () => {
   exportSceneJson(scene);
-  setStatus("Scene JSON downloaded.");
+  setStatus(t("jsonDownloaded"));
 });
 $("#exportHtml").addEventListener("click", () => {
   exportStandaloneHtml(scene);
-  setStatus("Playable HTML game downloaded. It works offline and keeps the theme, animation, choices, results and branches.");
+  setStatus(t("htmlDownloaded"));
 });
 $("#exportPoster").addEventListener("click", () => {
   draw();
-  exportPosterPng(canvas, scene);
-  setStatus("Poster PNG downloaded.");
+  exportPosterPng(canvas, scene, (posterCtx) => drawScene(posterCtx, scene, currentView()));
+  setStatus(t("posterDownloaded"));
 });
 $("#exportSprites").addEventListener("click", () => {
   exportSpriteSheet(scene);
-  setStatus("Character sprite sheet downloaded.");
+  setStatus(t("spritesDownloaded"));
 });
-$("#exportVideo").addEventListener("click", exportVideo);
+$("#exportVideo").addEventListener("click", () => exportVideo("webm"));
+$("#exportMp4").addEventListener("click", () => exportVideo("mp4"));
 $("#importJson").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
@@ -646,9 +849,9 @@ $("#importJson").addEventListener("change", async (event) => {
     resetPlayback();
     saveScene();
     renderEditor();
-    setStatus(`Imported ${file.name}.`);
+    setStatus(`${t("imported")} ${file.name}.`);
   } catch (error) {
-    setStatus(`Import failed: ${error.message}`);
+    setStatus(`${t("importFailed")}: ${error.message}`);
   } finally {
     event.target.value = "";
   }
@@ -666,6 +869,8 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+applyLanguage();
+preloadSceneAssets(scene, draw);
 renderEditor();
 resetPlayback();
 requestAnimationFrame(tick);

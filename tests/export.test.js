@@ -80,7 +80,7 @@ test("choice buttons and result are painted on the canvas", () => {
     progress: 0.2,
     overlay: { type: "choices", choices: branchScene.beats[0].choices, selectedIndex: -1 },
   });
-  assert.ok(choiceCtx.texts.some((text) => text.includes("CHOOSE")));
+  assert.ok(choiceCtx.texts.some((text) => text.includes("CHỌN ĐI")));
   assert.ok(choiceCtx.texts.some((text) => text.includes("1. Cast Moonlight")));
   assert.ok(choiceCtx.texts.some((text) => text.includes("2. Charge through")));
 

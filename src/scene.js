@@ -1,5 +1,30 @@
 export const THEMES = ["village", "night", "dungeon", "space", "sunset"];
 export const ACTIONS = ["idle", "hop", "shake", "attack", "heal", "flee"];
+export const MOTIONS = ["none", "enter-left", "enter-right", "hop", "shake", "zoom-in", "fade-in"];
+export const CAMERAS = ["none", "pan-left", "pan-right", "zoom-in", "zoom-out", "shake"];
+export const LIGHTINGS = ["none", "day", "sunset", "night", "dark"];
+export const VFX = ["none", "rain", "snow", "sparks", "flash"];
+export const MAX_ASSET_DATA_URL_LENGTH = 2_500_000;
+const ASSET_DATA_URL = /^data:image\/(png|webp|jpeg);base64,[a-z0-9+/=\s]+$/i;
+
+export function isAssetDataUrl(value) {
+  return typeof value === "string" && value.length <= MAX_ASSET_DATA_URL_LENGTH && ASSET_DATA_URL.test(value);
+}
+
+function validateAsset(errors, label, value) {
+  if (value === undefined || value === null || value === "") return;
+  if (typeof value !== "string" || !ASSET_DATA_URL.test(value)) {
+    errors.push(`${label} image must be a PNG, WebP or JPG data URL.`);
+  } else if (value.length > MAX_ASSET_DATA_URL_LENGTH) {
+    errors.push(`${label} image is too large for local storage (keep each image under about 1.8 MB).`);
+  }
+}
+
+function validateEnum(errors, label, value, allowed) {
+  if (value !== undefined && !allowed.includes(value)) {
+    errors.push(`${label} must be one of: ${allowed.join(", ")}.`);
+  }
+}
 
 export function cloneScene(scene) {
   return JSON.parse(JSON.stringify(scene));
@@ -48,6 +73,7 @@ export function validateScene(scene) {
   if (!scene || typeof scene !== "object") return ["Scene must be an object."];
   if (!String(scene.title || "").trim()) errors.push("Title is required.");
   if (!THEMES.includes(scene.theme)) errors.push(`Theme must be one of: ${THEMES.join(", ")}.`);
+  validateAsset(errors, "Scene background", scene.backgroundImage);
   if (!Array.isArray(scene.characters) || scene.characters.length < 1) {
     errors.push("At least one character is required.");
   }
@@ -57,6 +83,18 @@ export function validateScene(scene) {
     if (ids.has(character.id)) errors.push(`Duplicate character id: ${character.id}.`);
     ids.add(character.id);
     if (!String(character.name || "").trim()) errors.push(`Character ${index + 1} needs a name.`);
+    validateAsset(errors, `Character ${index + 1}`, character.image);
+    if (character.imageScale !== undefined && !(Number(character.imageScale) >= 0.2 && Number(character.imageScale) <= 3)) {
+      errors.push(`Character ${index + 1} imageScale must be between 0.2 and 3.`);
+    }
+    if (character.flip !== undefined && typeof character.flip !== "boolean") {
+      errors.push(`Character ${index + 1} flip must be true or false.`);
+    }
+    for (const field of ["offsetX", "offsetY"]) {
+      if (character[field] !== undefined && !(Number.isFinite(Number(character[field])) && Math.abs(Number(character[field])) <= 540)) {
+        errors.push(`Character ${index + 1} ${field} must be between -540 and 540.`);
+      }
+    }
   }
   if (!Array.isArray(scene.beats) || scene.beats.length < 1) {
     errors.push("At least one beat is required.");
@@ -77,6 +115,14 @@ export function validateScene(scene) {
     if (!String(beat.text || "").trim()) errors.push(`Beat ${index + 1} needs text.`);
     if (!ACTIONS.includes(beat.action || "idle")) errors.push(`Beat ${index + 1} has an unknown action.`);
     if (!(Number(beat.duration) > 0)) errors.push(`Beat ${index + 1} needs a positive duration.`);
+    validateAsset(errors, `Beat ${index + 1} background`, beat.backgroundImage);
+    validateEnum(errors, `Beat ${index + 1} motion`, beat.motion, MOTIONS);
+    validateEnum(errors, `Beat ${index + 1} camera`, beat.camera, CAMERAS);
+    validateEnum(errors, `Beat ${index + 1} lighting`, beat.lighting, LIGHTINGS);
+    validateEnum(errors, `Beat ${index + 1} vfx`, beat.vfx, VFX);
+    if (beat.motionDuration !== undefined && !(Number(beat.motionDuration) > 0 && Number(beat.motionDuration) <= 30)) {
+      errors.push(`Beat ${index + 1} motionDuration must be between 0 and 30 seconds.`);
+    }
     validateNext(errors, scene, beatIds, `Beat ${index + 1}`, beat.next);
     if (beat.choices !== undefined) {
       if (!Array.isArray(beat.choices) || beat.choices.length < 2) {

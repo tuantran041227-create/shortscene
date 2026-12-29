@@ -4,13 +4,14 @@
 
 ShortScene is a free, open-source browser studio for people who make both games and short-form videos. Write dialogue beats, add player choices, preview an animated 9:16 scene, then export:
 
-- 🎮 a standalone playable HTML game
-- 🎬 a vertical WebM short for TikTok, YouTube Shorts or Facebook Reels
+- 🎮 a standalone playable HTML game (custom images and effects embedded)
+- 🎬 a vertical 1080×1920 WebM short for TikTok, YouTube Shorts or Facebook Reels, recorded at up to 60 FPS
+- 🎬 MP4 1080×1920 where the browser's MediaRecorder supports `video/mp4` (the button disables itself elsewhere — use WebM there)
 - 🧩 scene JSON for your own engine or pipeline
-- 🖼 a poster PNG
+- 🖼 a 1080×1920 poster PNG
 - 👾 a character sprite sheet
 
-No account. No upload. No build step. Your project autosaves in your browser.
+The studio UI is Vietnamese by default with an EN toggle. No account. No upload. No build step. Your project autosaves in your browser.
 
 ## Try it
 
@@ -35,11 +36,13 @@ Then visit <http://localhost:4173>.
 ## How it works
 
 1. Pick a template or write your own beats.
-2. Give each beat a speaker, dialogue, action and duration.
-3. Add two choices when the viewer/player should decide. Choice buttons and the choice result are drawn on the canvas itself, so they appear in the exported WebM short too.
+2. Give each beat a speaker, dialogue, action and duration. Optionally upload your own character/background images (PNG/WebP/JPG), set character image scale/flip/offset, and pick per-beat motion, camera, lighting and VFX presets.
+3. Add two choices when the viewer/player should decide. Choice buttons and the choice result are drawn on the canvas itself, so they appear in the exported video too.
 4. Branch the story: point each choice at a different beat, then let the branches converge again (see below).
 5. Playtest with HP and score.
-6. Export JSON, playable HTML, poster, sprite sheet or WebM. The standalone HTML game uses the exact same renderer as the studio preview — same theme, action animation, choices, results and branches.
+6. Export JSON, playable HTML, poster, sprite sheet or 1080×1920 video. The standalone HTML game uses the exact same renderer as the studio preview — same theme, custom images, motion/camera/lighting/VFX, action animation, choices, results and branches.
+
+Honest limits: custom images are embedded as data URLs inside the scene, so keep each under ~1.8 MB and the whole project within the browser's ~5 MB local-storage budget. Video is requested at 60 FPS, but the real frame rate depends on the browser and device; MP4 recording only works where MediaRecorder supports it.
 
 Keyboard: `Space` play/pause, `1`/`2` choose, `R` restart. You can also click the choice buttons drawn on the stage.
 
@@ -74,6 +77,15 @@ Scenes are plain JSON, so they are easy to version, generate with scripts/AI, or
 }
 ```
 
+Phase 1 fields (all optional, old scenes keep working):
+
+- `scene.backgroundImage` and `beat.backgroundImage`: PNG/WebP/JPG data URL; the beat one wins.
+- `character.image`, `character.imageScale` (0.2–3), `character.flip`, `character.offsetX`/`offsetY`.
+- `beat.motion`: `none | enter-left | enter-right | hop | shake | zoom-in | fade-in`, with `beat.motionDuration` in seconds.
+- `beat.camera`: `none | pan-left | pan-right | zoom-in | zoom-out | shake`.
+- `beat.lighting`: `none | day | sunset | night | dark`.
+- `beat.vfx`: `none | rain | snow | sparks | flash` (deterministic particles).
+
 Branching rules:
 
 - Every beat can carry an `id`. A choice with `"next": "<beatId>"` jumps to that beat; `"next": null` ends the scene.
@@ -93,20 +105,24 @@ npm start
 The app uses vanilla HTML/CSS/JavaScript and Canvas, with no build step:
 
 - [`app.js`](app.js) — scene editor and playback wiring.
+- [`src/i18n.js`](src/i18n.js) — Vietnamese/English UI strings (Vietnamese default).
 - [`src/scene.js`](src/scene.js) — scene model, validation and branch resolution; no dependencies, reusable in Node or another web project.
-- [`src/render.js`](src/render.js) — the shared canvas renderer (themes, character action animation, on-canvas choice/result overlays) used by the preview, WebM recording and standalone HTML export.
-- [`src/export.js`](src/export.js) — JSON, standalone HTML, poster, sprite sheet and WebM exporters. The standalone HTML embeds the same renderer functions, so the exported game looks and branches exactly like the preview.
+- [`src/render.js`](src/render.js) — the shared canvas renderer (themes, custom images, motion/camera/lighting/VFX, character action animation, on-canvas choice/result overlays) used by the preview, 1080×1920 video recording and standalone HTML export.
+- [`src/export.js`](src/export.js) — JSON, standalone HTML, 1080×1920 poster, sprite sheet and WebM/MP4 (where supported) exporters. The standalone HTML embeds the same renderer functions, so the exported game looks and branches exactly like the preview.
 
 ## Roadmap
 
-- [ ] Upload custom character/background images
+- [x] Upload custom character/background images
 - [x] Branching choices with `next: beatId`
+- [x] Motion/camera/lighting/VFX presets per beat
+- [x] 1080×1920 video export (WebM; MP4 where the browser supports it)
+- [x] Vietnamese UI with English toggle
 - [ ] Visual beat-graph editor
-- [ ] Voice-over timing and SRT export
-- [ ] Godot / Unity / RPG Maker importers
-- [ ] MP4 export and caption safe-zone presets
+- [ ] Voice-over timing, lip-sync and SRT export
+- [ ] GLB/GLTF models, Godot / Blender / Unity importers
+- [ ] AI script-to-scene drafting
+- [ ] Caption safe-zone presets
 - [ ] Template gallery contributed by the community
-- [ ] Vietnamese, English and more UI languages
 
 ## Contributing
 
@@ -120,4 +136,6 @@ MIT. See [LICENSE](LICENSE).
 
 ## Tiếng Việt
 
-ShortScene là studio miễn phí chạy trên trình duyệt để biến một kịch bản JSON thành **cutscene game chơi được** và **video dọc 9:16**. Viết thoại, thêm lựa chọn cho người xem/người chơi, test HP/điểm, rồi xuất JSON, HTML game, poster, sprite sheet hoặc WebM. Không cần tài khoản, không upload dự án lên máy chủ.
+ShortScene là studio miễn phí chạy trên trình duyệt để biến một kịch bản JSON thành **cutscene game chơi được** và **video dọc 1080×1920**. Giao diện tiếng Việt mặc định (có nút EN). Viết thoại, tải nhân vật/bối cảnh riêng (PNG/WebP/JPG, chỉnh độ lớn/lật/vị trí), chọn chuyển động/camera/ánh sáng/VFX cho từng nhịp, thêm lựa chọn rẽ nhánh cho người xem/người chơi, test HP/điểm, rồi xuất JSON, HTML game chơi được, poster 1080×1920, sprite sheet hoặc video WebM/MP4.
+
+Giới hạn thật: ảnh riêng được nhúng thẳng vào cảnh nên mỗi ảnh nên dưới ~1,8 MB và cả dự án vừa khoảng 5 MB bộ nhớ trình duyệt. Video yêu cầu tối đa 60 FPS nhưng FPS thật tùy trình duyệt/máy; MP4 chỉ ghi được ở trình duyệt hỗ trợ `video/mp4`, nơi khác nút MP4 tự tắt và hãy dùng WebM. Không cần tài khoản, không upload dự án lên máy chủ.

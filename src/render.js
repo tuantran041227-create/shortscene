@@ -10,7 +10,7 @@
  * This module has no imports and every function is self-contained.
  * src/export.js serializes these functions into the standalone HTML
  * file, so keep them free of closures over module state other than
- * THEME_PALETTES.
+ * THEME_PALETTES and IMAGE_CACHE (both re-declared by the exporter).
  */
 
 export const THEME_PALETTES = {
@@ -20,6 +20,156 @@ export const THEME_PALETTES = {
   space: ["#020617", "#312e81", "#164e63", "#020617"],
   sunset: ["#fb923c", "#f472b6", "#7c2d12", "#431407"],
 };
+
+export const IMAGE_CACHE = {};
+
+/** Load (and cache) an embedded data-URL image for canvas drawing. */
+export function assetImage(src, onLoad) {
+  if (!src || typeof Image === "undefined") return null;
+  let entry = IMAGE_CACHE[src];
+  if (!entry) {
+    const image = new Image();
+    entry = { image, loaded: false, failed: false, callbacks: [] };
+    IMAGE_CACHE[src] = entry;
+    image.onload = () => {
+      entry.loaded = true;
+      entry.callbacks.splice(0).forEach((callback) => callback());
+    };
+    image.onerror = () => { entry.failed = true; };
+    image.src = src;
+    if (image.complete && image.naturalWidth) entry.loaded = true;
+  }
+  if (onLoad && !entry.loaded && !entry.failed) entry.callbacks.push(onLoad);
+  return entry.image;
+}
+
+export function preloadSceneAssets(scene, onLoad) {
+  const sources = [scene?.backgroundImage];
+  for (const character of scene?.characters || []) sources.push(character.image);
+  for (const beat of scene?.beats || []) sources.push(beat.backgroundImage);
+  [...new Set(sources.filter(Boolean))].forEach((src) => assetImage(src, onLoad));
+}
+
+function imageReady(image) {
+  return Boolean(image && image.complete !== false && image.naturalWidth > 0 && image.naturalHeight > 0);
+}
+
+/** Draw an image covering a box (backgrounds). Returns false until loaded. */
+export function drawImageCover(ctx, src, x, y, width, height, onLoad) {
+  const image = assetImage(src, onLoad);
+  if (!imageReady(image)) return false;
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const drawWidth = image.naturalWidth * scale;
+  const drawHeight = image.naturalHeight * scale;
+  ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
+  return true;
+}
+
+/** Draw an image contained in a box (characters), optionally flipped. */
+export function drawImageContain(ctx, src, x, y, width, height, flip, onLoad) {
+  const image = assetImage(src, onLoad);
+  if (!imageReady(image)) return false;
+  const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+  const drawWidth = image.naturalWidth * scale;
+  const drawHeight = image.naturalHeight * scale;
+  ctx.save();
+  if (flip) {
+    ctx.translate(x + width / 2, 0);
+    ctx.scale(-1, 1);
+    ctx.translate(-(x + width / 2), 0);
+  }
+  ctx.drawImage(image, x + (width - drawWidth) / 2, y + height - drawHeight, drawWidth, drawHeight);
+  ctx.restore();
+  return true;
+}
+
+/** Timeline motion preset for the speaking character. */
+export function motionTransform(motion, progress) {
+  const p = Math.max(0, Math.min(1, progress || 0));
+  const eased = 1 - Math.pow(1 - p, 3);
+  switch (motion) {
+    case "enter-left": return { dx: 360 * (eased - 1), dy: 0, scale: 1, alpha: 1 };
+    case "enter-right": return { dx: 360 * (1 - eased), dy: 0, scale: 1, alpha: 1 };
+    case "hop": return { dx: 0, dy: -Math.abs(Math.sin(p * Math.PI * 2)) * 46, scale: 1, alpha: 1 };
+    case "shake": return { dx: Math.sin(p * Math.PI * 12) * 10 * (1 - p), dy: 0, scale: 1, alpha: 1 };
+    case "zoom-in": return { dx: 0, dy: 0, scale: 0.55 + 0.45 * eased, alpha: 1 };
+    case "fade-in": return { dx: 0, dy: 18 * (1 - eased), scale: 1, alpha: eased };
+    default: return { dx: 0, dy: 0, scale: 1, alpha: 1 };
+  }
+}
+
+/** Camera move applied to the world layer (not HUD/dialogue). */
+export function cameraTransform(camera, progress, time) {
+  const p = Math.max(0, Math.min(1, progress || 0));
+  switch (camera) {
+    case "pan-left": return { dx: 34 - 68 * p, dy: 0, scale: 1.08 };
+    case "pan-right": return { dx: -34 + 68 * p, dy: 0, scale: 1.08 };
+    case "zoom-in": return { dx: 0, dy: 0, scale: 1 + 0.14 * p };
+    case "zoom-out": return { dx: 0, dy: 0, scale: 1.14 - 0.14 * p };
+    case "shake": return { dx: Math.sin((time || 0) * 34) * 6, dy: Math.cos((time || 0) * 29) * 4, scale: 1.04 };
+    default: return { dx: 0, dy: 0, scale: 1 };
+  }
+}
+
+export function drawLighting(ctx, lighting, progress) {
+  if (!lighting || lighting === "none") return;
+  const styles = {
+    day: "rgba(255,244,190,.16)",
+    sunset: "rgba(255,110,45,.28)",
+    night: "rgba(20,35,110,.34)",
+    dark: "rgba(0,0,0,.52)",
+  };
+  ctx.save();
+  ctx.fillStyle = styles[lighting] || "rgba(0,0,0,0)";
+  ctx.fillRect(0, 0, 540, 960);
+  if (lighting === "sunset" || lighting === "day") {
+    const gradient = ctx.createLinearGradient(0, 0, 0, 960);
+    gradient.addColorStop(0, lighting === "day" ? "rgba(255,255,255,.20)" : "rgba(255,190,80,.24)");
+    gradient.addColorStop(1, "rgba(0,0,0,.08)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 540, 960);
+  }
+  ctx.restore();
+  void progress;
+}
+
+/** Deterministic particles: same time always draws the same frame. */
+export function drawVfx(ctx, vfx, time, progress) {
+  if (!vfx || vfx === "none") return;
+  const t = time || 0;
+  ctx.save();
+  if (vfx === "rain") {
+    ctx.strokeStyle = "rgba(170,220,255,.65)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 70; i++) {
+      const x = ((i * 73 + t * 180) % 580) - 20;
+      const y = (i * 137 + t * 620) % 980;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 7, y + 24); ctx.stroke();
+    }
+  } else if (vfx === "snow") {
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    for (let i = 0; i < 80; i++) {
+      const x = (i * 67 + Math.sin(t + i) * 18 + 540) % 540;
+      const y = (i * 113 + t * 70) % 960;
+      ctx.beginPath(); ctx.arc(x, y, 2 + (i % 4), 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (vfx === "sparks") {
+    for (let i = 0; i < 46; i++) {
+      const cycle = (t * 0.7 + i / 46) % 1;
+      const x = 270 + Math.cos(i * 2.4) * (40 + cycle * 210);
+      const y = 620 - cycle * 360 + Math.sin(i * 3.1) * 24;
+      ctx.globalAlpha = 1 - cycle;
+      ctx.fillStyle = i % 3 ? "#fde68a" : "#fb923c";
+      ctx.beginPath(); ctx.arc(x, y, 3.5 - cycle * 2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (vfx === "flash") {
+    const p = Math.max(0, Math.min(1, progress || 0));
+    ctx.fillStyle = `rgba(255,255,255,${Math.max(0, 0.85 * (1 - p * 2.4)).toFixed(3)})`;
+    ctx.fillRect(0, 0, 540, 960);
+  }
+  ctx.restore();
+}
 
 export function wrapText(ctx, text, maxWidth, font, maxLines = 5) {
   ctx.font = font;
@@ -57,7 +207,7 @@ export function choiceButtonRects(count) {
   return rects;
 }
 
-export function drawBackground(ctx, theme, time) {
+export function drawBackground(ctx, theme, time, backgroundImage, onAssetLoad) {
   const [top, middle, ground, dark] =
     THEME_PALETTES[theme] || THEME_PALETTES.night;
   const gradient = ctx.createLinearGradient(0, 0, 0, 960);
@@ -133,9 +283,13 @@ export function drawBackground(ctx, theme, time) {
   ctx.beginPath();
   ctx.ellipse(270, 735, 310, 58, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // A custom background covers the themed one once it has loaded;
+  // until then the theme stays as a graceful fallback.
+  if (backgroundImage) drawImageCover(ctx, backgroundImage, 0, 0, 540, 960, onAssetLoad);
 }
 
-export function drawCharacter(ctx, character, x, y, scale, action, progress, time, active) {
+export function drawCharacter(ctx, character, x, y, scale, action, progress, time, active, transform = {}) {
   let hop = Math.sin(time * 3 + x) * 4;
   let shake = 0;
   let lean = 0;
@@ -145,9 +299,32 @@ export function drawCharacter(ctx, character, x, y, scale, action, progress, tim
   if (active && action === "flee") x += (character.side === "left" ? -1 : 1) * progress * 90;
 
   ctx.save();
-  ctx.translate(x + shake, y + hop);
+  ctx.globalAlpha = transform.alpha ?? 1;
+  ctx.translate(x + shake + (transform.dx || 0), y + hop + (transform.dy || 0));
   ctx.rotate(lean);
-  ctx.scale(scale, scale);
+  const totalScale = scale * (transform.scale || 1) * (character.image ? Number(character.imageScale || 1) : 1);
+  ctx.scale(totalScale, totalScale);
+
+  if (character.image) {
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.beginPath(); ctx.ellipse(0, 128, 72, 14, 0, 0, Math.PI * 2); ctx.fill();
+    const drawn = drawImageContain(
+      ctx, character.image, -115, -205, 230, 330,
+      Boolean(character.flip), transform.onAssetLoad
+    );
+    if (drawn) {
+      ctx.font = "800 21px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(5,8,20,.72)";
+      const imageNameWidth = Math.max(76, ctx.measureText(character.name).width + 28);
+      ctx.beginPath(); ctx.roundRect(-imageNameWidth / 2, 138, imageNameWidth, 34, 17); ctx.fill();
+      ctx.fillStyle = "white";
+      ctx.fillText(character.name, 0, 161);
+      ctx.restore();
+      return;
+    }
+    // Image not loaded yet: fall through to the default character.
+  }
 
   ctx.fillStyle = "rgba(0,0,0,.28)";
   ctx.beginPath(); ctx.ellipse(0, 128 - hop / scale, 62, 14, 0, 0, Math.PI * 2); ctx.fill();
@@ -250,7 +427,7 @@ export function drawChoiceOverlay(ctx, choices, selectedIndex = -1) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#00d4ff";
   ctx.font = "900 22px system-ui";
-  ctx.fillText("🤔 CHOOSE", 270, 234);
+  ctx.fillText("🤔 CHỌN ĐI", 270, 234);
 
   choices.forEach((choice, index) => {
     const rect = rects[index];
@@ -295,7 +472,7 @@ export function drawResultOverlay(ctx, result) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#35e0a1";
   ctx.font = "900 23px system-ui";
-  ctx.fillText(label ? `✓ ${label}` : "✓ Result", 270, 238);
+  ctx.fillText(label ? `✓ ${label}` : "✓ Kết quả", 270, 238);
   ctx.fillStyle = "white";
   ctx.font = "800 28px system-ui";
   lines.forEach((line, index) => {
@@ -323,7 +500,45 @@ export function drawScene(ctx, scene, view = {}) {
   const progress = duration ? beatTime / duration : 1;
   const time = view.time || 0;
 
-  drawBackground(ctx, scene.theme, time);
+  const motionDuration = Number(beat?.motionDuration || duration || 0);
+  const motionProgress = motionDuration ? Math.min(1, beatTime / motionDuration) : 1;
+  const camera = cameraTransform(beat?.camera || "none", progress, time);
+
+  // World layer: background + characters under the camera move.
+  ctx.save();
+  ctx.translate(270 + camera.dx, 480 + camera.dy);
+  ctx.scale(camera.scale, camera.scale);
+  ctx.translate(-270, -480);
+  drawBackground(
+    ctx, scene.theme, time,
+    beat?.backgroundImage || scene.backgroundImage,
+    view.onAssetLoad
+  );
+  const activeId = beat?.speaker;
+  (scene.characters || []).forEach((character, index) => {
+    const active = character.id === activeId;
+    const x = (character.side === "left" ? 150 : 390) + Number(character.offsetX || 0);
+    const y = 610 + (index % 2) * 8 + Number(character.offsetY || 0);
+    const motion = active
+      ? motionTransform(beat?.motion || "none", motionProgress)
+      : { dx: 0, dy: 0, scale: 1, alpha: 1 };
+    drawCharacter(
+      ctx,
+      character,
+      x,
+      y,
+      active ? 1.08 : 0.94,
+      beat?.action || "idle",
+      progress,
+      time,
+      active,
+      { ...motion, onAssetLoad: view.onAssetLoad }
+    );
+  });
+  ctx.restore();
+
+  drawLighting(ctx, beat?.lighting || "none", progress);
+  drawVfx(ctx, beat?.vfx || "none", time, progress);
 
   // Title and game HUD
   ctx.textAlign = "center";
@@ -338,23 +553,6 @@ export function drawScene(ctx, scene, view = {}) {
   ctx.fillText(`❤️ ${view.hp ?? 100}`, 28, 132);
   ctx.textAlign = "right";
   ctx.fillText(`⭐ ${view.score ?? 0}`, 512, 132);
-
-  const activeId = beat?.speaker;
-  (scene.characters || []).forEach((character, index) => {
-    const x = character.side === "left" ? 150 : 390;
-    const y = 610 + (index % 2) * 8;
-    drawCharacter(
-      ctx,
-      character,
-      x,
-      y,
-      character.id === activeId ? 1.08 : 0.94,
-      beat?.action || "idle",
-      progress,
-      time,
-      character.id === activeId
-    );
-  });
 
   if (beat) {
     const speaker = (scene.characters || []).find(
