@@ -16,6 +16,14 @@ import {
   sceneDuration,
 } from "./scene.js";
 import {
+  DEFAULT_VOICE,
+  beatSpeechText,
+  estimateSyllables,
+  mouthOpenAmount,
+  normalizeVoiceSettings,
+  pickVoice,
+} from "./voice.js";
+import {
   THEME_PALETTES,
   assetImage,
   cameraTransform,
@@ -26,6 +34,7 @@ import {
   drawImageContain,
   drawImageCover,
   drawLighting,
+  drawMouth,
   drawResultOverlay,
   drawScene,
   drawVfx,
@@ -164,6 +173,38 @@ function standalonePlayerMain() {
   let score = 0;
   let resultOverlay = null;
   let lastFrame = performance.now();
+  const voiceSettings = normalizeVoiceSettings(scene.voice);
+  let voiceOn = Boolean(voiceSettings.enabled);
+  const voiceButton = document.getElementById("voice");
+  let spokenVisit = -1;
+  let visitCounter = 0;
+
+  function speakCurrent() {
+    if (!voiceOn || !playing || waitingForChoice) return;
+    if (spokenVisit === visitCounter) return;
+    const text = beatSpeechText(currentBeat(), voiceSettings);
+    if (!text || typeof speechSynthesis === "undefined") return;
+    spokenVisit = visitCounter;
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = voiceSettings.lang;
+    utterance.rate = voiceSettings.rate;
+    utterance.pitch = voiceSettings.pitch;
+    const voice = pickVoice(
+      speechSynthesis.getVoices ? speechSynthesis.getVoices() : [],
+      voiceSettings
+    );
+    if (voice) utterance.voice = voice;
+    speechSynthesis.speak(utterance);
+  }
+  function stopVoice() {
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  }
+  function syncVoiceButton() {
+    if (voiceButton) {
+      voiceButton.textContent = voiceOn ? "🔊 Lồng tiếng: bật" : "🔇 Lồng tiếng: tắt";
+    }
+  }
 
   function currentBeat() {
     return scene.beats[beatIndex];
@@ -189,6 +230,12 @@ function standalonePlayerMain() {
       score,
       progress: totalDuration ? linearTime / totalDuration : 0,
       overlay: overlay(),
+      mouthOpen: playing && !waitingForChoice
+        ? mouthOpenAmount(beatSpeechText(currentBeat(), voiceSettings), beatElapsed, {
+            rate: voiceSettings.rate,
+            duration: Number(currentBeat()?.duration || 0),
+          })
+        : 0,
     });
   }
 
@@ -201,6 +248,7 @@ function standalonePlayerMain() {
   }
 
   function enterBeat(index) {
+    visitCounter += 1;
     beatIndex = index;
     beatElapsed = 0;
     answeredThisVisit = false;
@@ -215,6 +263,7 @@ function standalonePlayerMain() {
       beatElapsed = Number(currentBeat()?.duration || 0);
     } else {
       enterBeat(next);
+      speakCurrent();
     }
     syncButton();
     draw();
@@ -240,6 +289,8 @@ function standalonePlayerMain() {
   }
 
   function restart() {
+    stopVoice();
+    spokenVisit = -1;
     hp = 100;
     score = 0;
     ended = false;
@@ -252,12 +303,15 @@ function standalonePlayerMain() {
   function play() {
     if (ended) restart();
     if (!waitingForChoice) playing = true;
+    speakCurrent();
     syncButton();
     draw();
   }
 
   function pause() {
     playing = false;
+    stopVoice();
+    spokenVisit = -1;
     syncButton();
     draw();
   }
@@ -277,6 +331,7 @@ function standalonePlayerMain() {
       ) {
         waitingForChoice = true;
         playing = false;
+        stopVoice();
         syncButton();
       } else if (beatElapsed >= duration) {
         advance(undefined);
@@ -288,6 +343,14 @@ function standalonePlayerMain() {
     requestAnimationFrame(tick);
   }
 
+  if (voiceButton) {
+    voiceButton.addEventListener("click", () => {
+      voiceOn = !voiceOn;
+      if (!voiceOn) stopVoice();
+      else { spokenVisit = -1; speakCurrent(); }
+      syncVoiceButton();
+    });
+  }
   playButton.addEventListener("click", () => {
     if (playing) pause();
     else play();
@@ -340,6 +403,7 @@ function standalonePlayerMain() {
   };
 
   syncButton();
+  syncVoiceButton();
   draw();
   requestAnimationFrame(tick);
 }
@@ -359,6 +423,8 @@ function serializedSource() {
     motionTransform,
     cameraTransform,
     drawLighting,
+    drawMouth,
+  drawMouth,
     drawVfx,
     wrapText,
     roundedRectPath,
@@ -368,10 +434,17 @@ function serializedSource() {
     drawChoiceOverlay,
     drawResultOverlay,
     drawScene,
+    // Voice + lip-sync (src/voice.js)
+    pickVoice,
+    estimateSyllables,
+    mouthOpenAmount,
+    beatSpeechText,
+    normalizeVoiceSettings,
   ];
   return [
     `const THEME_PALETTES = ${JSON.stringify(THEME_PALETTES)};`,
     `const IMAGE_CACHE = {};`,
+    `const DEFAULT_VOICE = ${JSON.stringify(DEFAULT_VOICE)};`,
     ...functions.map((fn) => fn.toString()),
   ]
     .join("\n\n")
@@ -379,7 +452,13 @@ function serializedSource() {
 }
 
 export function buildStandaloneHtml(scene) {
-  const data = JSON.stringify(scene).replaceAll("<", "\\u003c");
+  const clean = JSON.parse(JSON.stringify(scene));
+  for (const character of clean.characters || []) {
+    // 3D model binaries are not embedded in the HTML player; the 2D
+    // image/poster fallback (character.image) is what plays here.
+    if (character.model) delete character.model.dataUrl;
+  }
+  const data = JSON.stringify(clean).replaceAll("<", "\\u003c");
   const player = `${standalonePlayerMain.toString()}\nstandalonePlayerMain();`.replaceAll(
     "</script",
     "<\\/script"
@@ -402,7 +481,8 @@ export function buildStandaloneHtml(scene) {
 <main>
   <canvas id="stage" width="540" height="960" aria-label="Cutscene ShortScene chơi được"></canvas>
   <button id="play" type="button">▶ Chơi</button>
-  <p>Bấm lựa chọn trên sân khấu hoặc nhấn 1 / 2. Space: chơi/tạm dừng, R: chơi lại.</p>
+  <button id="voice" type="button">🔇 Lồng tiếng: tắt</button>
+  <p>Lồng tiếng dùng giọng của máy bạn (ưu tiên tiếng Việt nếu có). Bấm lựa chọn trên sân khấu hoặc nhấn 1 / 2. Space: chơi/tạm dừng, R: chơi lại.</p>
 </main>
 <script>
 const scene = ${data};
@@ -468,4 +548,8 @@ export function recordCanvasVideo(canvas, filename, { format = "webm", fps = VID
 
 export function recordWebm(canvas, filename, options = {}) {
   return recordCanvasVideo(canvas, filename, { ...options, format: "webm" });
+}
+
+export function downloadBytes(bytes, filename, type) {
+  downloadBlob(new Blob([bytes], { type }), filename);
 }

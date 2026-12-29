@@ -5,6 +5,9 @@ export const CAMERAS = ["none", "pan-left", "pan-right", "zoom-in", "zoom-out", 
 export const LIGHTINGS = ["none", "day", "sunset", "night", "dark"];
 export const VFX = ["none", "rain", "snow", "sparks", "flash"];
 export const MAX_ASSET_DATA_URL_LENGTH = 2_500_000;
+export const MAX_MODEL_DATA_URL_LENGTH = 2_500_000;
+export const MODEL_FORMATS = ["glb", "gltf"];
+const MODEL_DATA_URL = /^data:model\/(gltf-binary|gltf\+json);base64,[a-z0-9+/=\s]+$/i;
 const ASSET_DATA_URL = /^data:image\/(png|webp|jpeg);base64,[a-z0-9+/=\s]+$/i;
 
 export function isAssetDataUrl(value) {
@@ -68,12 +71,42 @@ function validateNext(errors, scene, beatIds, ownerLabel, next) {
   void scene;
 }
 
+function validateVoice(errors, voice) {
+  if (voice === undefined || voice === null) return;
+  if (typeof voice !== "object") { errors.push("Voice settings must be an object."); return; }
+  if (voice.enabled !== undefined && typeof voice.enabled !== "boolean") errors.push("Voice enabled must be true or false.");
+  if (voice.readCaption !== undefined && typeof voice.readCaption !== "boolean") errors.push("Voice readCaption must be true or false.");
+  if (voice.rate !== undefined && !(Number(voice.rate) >= 0.5 && Number(voice.rate) <= 2)) errors.push("Voice rate must be between 0.5 and 2.");
+  if (voice.pitch !== undefined && !(Number(voice.pitch) >= 0 && Number(voice.pitch) <= 2)) errors.push("Voice pitch must be between 0 and 2.");
+  if (voice.lang !== undefined && !/^[a-z]{2,3}(-[a-z0-9]+)?$/i.test(String(voice.lang))) errors.push("Voice lang must look like vi-VN.");
+  if (voice.voiceURI !== undefined && typeof voice.voiceURI !== "string") errors.push("Voice voiceURI must be a string.");
+}
+
+function validateModel(errors, label, model) {
+  if (model === undefined || model === null) return;
+  if (typeof model !== "object") { errors.push(`${label} model must be an object.`); return; }
+  if (!MODEL_FORMATS.includes(model.format)) errors.push(`${label} model format must be glb or gltf.`);
+  if (model.name !== undefined && typeof model.name !== "string") errors.push(`${label} model name must be a string.`);
+  if (model.sessionOnly !== undefined && typeof model.sessionOnly !== "boolean") errors.push(`${label} model sessionOnly must be true or false.`);
+  if (model.dataUrl !== undefined && model.dataUrl !== null && model.dataUrl !== "") {
+    if (typeof model.dataUrl !== "string" || !MODEL_DATA_URL.test(model.dataUrl)) {
+      errors.push(`${label} model dataUrl must be a GLB/GLTF data URL.`);
+    } else if (model.dataUrl.length > MAX_MODEL_DATA_URL_LENGTH) {
+      errors.push(`${label} model is too large for local storage (keep GLB under about 1.8 MB).`);
+    }
+    if (model.format === "gltf") errors.push(`${label} GLTF with external files is session-only; store a GLB to keep it in the scene.`);
+  }
+  if (model.scale !== undefined && !(Number(model.scale) >= 0.05 && Number(model.scale) <= 10)) errors.push(`${label} model scale must be between 0.05 and 10.`);
+  if (model.rotationY !== undefined && !(Number.isFinite(Number(model.rotationY)) && Math.abs(Number(model.rotationY)) <= 720)) errors.push(`${label} model rotationY must be between -720 and 720.`);
+}
+
 export function validateScene(scene) {
   const errors = [];
   if (!scene || typeof scene !== "object") return ["Scene must be an object."];
   if (!String(scene.title || "").trim()) errors.push("Title is required.");
   if (!THEMES.includes(scene.theme)) errors.push(`Theme must be one of: ${THEMES.join(", ")}.`);
   validateAsset(errors, "Scene background", scene.backgroundImage);
+  validateVoice(errors, scene.voice);
   if (!Array.isArray(scene.characters) || scene.characters.length < 1) {
     errors.push("At least one character is required.");
   }
@@ -89,6 +122,12 @@ export function validateScene(scene) {
     }
     if (character.flip !== undefined && typeof character.flip !== "boolean") {
       errors.push(`Character ${index + 1} flip must be true or false.`);
+    }
+    validateModel(errors, `Character ${index + 1}`, character.model);
+    for (const field of ["mouthX", "mouthY"]) {
+      if (character[field] !== undefined && !(Number.isFinite(Number(character[field])) && Math.abs(Number(character[field])) <= 260)) {
+        errors.push(`Character ${index + 1} ${field} must be between -260 and 260.`);
+      }
     }
     for (const field of ["offsetX", "offsetY"]) {
       if (character[field] !== undefined && !(Number.isFinite(Number(character[field])) && Math.abs(Number(character[field])) <= 540)) {
@@ -112,7 +151,8 @@ export function validateScene(scene) {
 
   for (const [index, beat] of (scene.beats || []).entries()) {
     if (!ids.has(beat.speaker)) errors.push(`Beat ${index + 1} references an unknown speaker.`);
-    if (!String(beat.text || "").trim()) errors.push(`Beat ${index + 1} needs text.`);
+    if (!String(beat.text || "").trim() && !String(beat.caption || "").trim()) errors.push(`Beat ${index + 1} needs text.`);
+    if (beat.caption !== undefined && typeof beat.caption !== "string") errors.push(`Beat ${index + 1} caption must be a string.`);
     if (!ACTIONS.includes(beat.action || "idle")) errors.push(`Beat ${index + 1} has an unknown action.`);
     if (!(Number(beat.duration) > 0)) errors.push(`Beat ${index + 1} needs a positive duration.`);
     validateAsset(errors, `Beat ${index + 1} background`, beat.backgroundImage);

@@ -211,3 +211,16 @@ footer { text-align: center; color: var(--muted); padding: 2rem 1rem 3rem; }
 .check-label { display: flex; gap: .5rem; align-items: center; }
 .check-label input { width: auto; margin: 0; }
 .topbar nav { align-items: center; }
+
+.model-preview {
+  min-height: 120px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 35%, rgba(124,92,255,.35), rgba(13,19,40,.9));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  margin-top: .6rem;
+}
+.model-preview canvas { display: block; max-width: 100%; cursor: grab; }
+.model-preview canvas:active { cursor: grabbing; }
+.voice-box, .model-box { margin-top: 1rem; }

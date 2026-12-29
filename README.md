@@ -10,6 +10,10 @@ ShortScene is a free, open-source browser studio for people who make both games 
 - 🧩 scene JSON for your own engine or pipeline
 - 🖼 a 1080×1920 poster PNG
 - 👾 a character sprite sheet
+- 🔊 auto voice-over (browser SpeechSynthesis, Vietnamese voices preferred) with approximate mouth-flap lip-sync in the studio and the HTML player
+- 🧊 GLB/GLTF character preview (three.js from CDN; small GLB stored in the scene, GLTF session-only)
+- 🎮 a Godot 4 pack (.zip: project + scene.json + branching player)
+- 🎬 a Blender Python script that rebuilds the scene as a vertical shot
 
 The studio UI is Vietnamese by default with an EN toggle. No account. No upload. No build step. Your project autosaves in your browser.
 
@@ -42,7 +46,7 @@ Then visit <http://localhost:4173>.
 5. Playtest with HP and score.
 6. Export JSON, playable HTML, poster, sprite sheet or 1080×1920 video. The standalone HTML game uses the exact same renderer as the studio preview — same theme, custom images, motion/camera/lighting/VFX, action animation, choices, results and branches.
 
-Honest limits: custom images are embedded as data URLs inside the scene, so keep each under ~1.8 MB and the whole project within the browser's ~5 MB local-storage budget. Video is requested at 60 FPS, but the real frame rate depends on the browser and device; MP4 recording only works where MediaRecorder supports it.
+Honest limits: voice-over uses the voices installed on the viewer's device/browser and lip-sync is an estimated syllable rhythm, not phoneme-accurate; SpeechSynthesis audio cannot be recorded into the exported WebM/MP4 (the mouth still moves in the video). The 3D preview loads three.js from a CDN, so it needs network once; model files are processed locally. Custom images are embedded as data URLs inside the scene, so keep each under ~1.8 MB and the whole project within the browser's ~5 MB local-storage budget. Video is requested at 60 FPS, but the real frame rate depends on the browser and device; MP4 recording only works where MediaRecorder supports it.
 
 Keyboard: `Space` play/pause, `1`/`2` choose, `R` restart. You can also click the choice buttons drawn on the stage.
 
@@ -86,6 +90,12 @@ Phase 1 fields (all optional, old scenes keep working):
 - `beat.lighting`: `none | day | sunset | night | dark`.
 - `beat.vfx`: `none | rain | snow | sparks | flash` (deterministic particles).
 
+Phase 2 fields (all optional):
+
+- `scene.voice`: `{enabled, lang, voiceURI, rate, pitch, readCaption}` for SpeechSynthesis voice-over; `beat.caption` is read when a beat has no dialogue text.
+- `character.mouthX`/`mouthY`: mouth overlay position for lip-sync (default character and custom image).
+- `character.model`: `{name, format: "glb"|"gltf", sessionOnly, dataUrl, scale, rotationY}`. Small GLB (< ~1.8 MB) is stored as a data URL; GLTF with external files is preview-only for the session. The HTML/Godot/Blender exports do not embed the model binary — use the preview snapshot button to bake a 2D character image.
+
 Branching rules:
 
 - Every beat can carry an `id`. A choice with `"next": "<beatId>"` jumps to that beat; `"next": null` ends the scene.
@@ -108,6 +118,9 @@ The app uses vanilla HTML/CSS/JavaScript and Canvas, with no build step:
 - [`src/i18n.js`](src/i18n.js) — Vietnamese/English UI strings (Vietnamese default).
 - [`src/scene.js`](src/scene.js) — scene model, validation and branch resolution; no dependencies, reusable in Node or another web project.
 - [`src/render.js`](src/render.js) — the shared canvas renderer (themes, custom images, motion/camera/lighting/VFX, character action animation, on-canvas choice/result overlays) used by the preview, 1080×1920 video recording and standalone HTML export.
+- [`src/voice.js`](src/voice.js) — SpeechSynthesis voice picking + deterministic mouth-flap timing.
+- [`src/model3d.js`](src/model3d.js) — lazy three.js (CDN) GLB/GLTF preview with drag-rotate/zoom and PNG snapshot.
+- [`src/engine-export.js`](src/engine-export.js) — Godot 4 pack (store-only ZIP writer included) and Blender Python script generators.
 - [`src/export.js`](src/export.js) — JSON, standalone HTML, 1080×1920 poster, sprite sheet and WebM/MP4 (where supported) exporters. The standalone HTML embeds the same renderer functions, so the exported game looks and branches exactly like the preview.
 
 ## Roadmap
@@ -118,8 +131,10 @@ The app uses vanilla HTML/CSS/JavaScript and Canvas, with no build step:
 - [x] 1080×1920 video export (WebM; MP4 where the browser supports it)
 - [x] Vietnamese UI with English toggle
 - [ ] Visual beat-graph editor
-- [ ] Voice-over timing, lip-sync and SRT export
-- [ ] GLB/GLTF models, Godot / Blender / Unity importers
+- [x] Voice-over (SpeechSynthesis) + approximate lip-sync
+- [ ] SRT export
+- [x] GLB/GLTF preview, Godot 4 pack + Blender script export
+- [ ] Unity importer
 - [ ] AI script-to-scene drafting
 - [ ] Caption safe-zone presets
 - [ ] Template gallery contributed by the community
@@ -138,4 +153,4 @@ MIT. See [LICENSE](LICENSE).
 
 ShortScene là studio miễn phí chạy trên trình duyệt để biến một kịch bản JSON thành **cutscene game chơi được** và **video dọc 1080×1920**. Giao diện tiếng Việt mặc định (có nút EN). Viết thoại, tải nhân vật/bối cảnh riêng (PNG/WebP/JPG, chỉnh độ lớn/lật/vị trí), chọn chuyển động/camera/ánh sáng/VFX cho từng nhịp, thêm lựa chọn rẽ nhánh cho người xem/người chơi, test HP/điểm, rồi xuất JSON, HTML game chơi được, poster 1080×1920, sprite sheet hoặc video WebM/MP4.
 
-Giới hạn thật: ảnh riêng được nhúng thẳng vào cảnh nên mỗi ảnh nên dưới ~1,8 MB và cả dự án vừa khoảng 5 MB bộ nhớ trình duyệt. Video yêu cầu tối đa 60 FPS nhưng FPS thật tùy trình duyệt/máy; MP4 chỉ ghi được ở trình duyệt hỗ trợ `video/mp4`, nơi khác nút MP4 tự tắt và hãy dùng WebM. Không cần tài khoản, không upload dự án lên máy chủ.
+Phase 2: lồng tiếng tự động bằng giọng của máy (ưu tiên tiếng Việt), miệng nhấp theo nhịp ước lượng — giọng này không ghi vào video WebM/MP4 xuất ra. Xem trước model GLB/GLTF 3D (GLB nhỏ lưu trong cảnh, GLTF chỉ xem trong phiên; cần mạng tải three.js từ CDN). Xuất gói Godot 4 (.zip) và script Blender (.py). Giới hạn thật: ảnh riêng được nhúng thẳng vào cảnh nên mỗi ảnh nên dưới ~1,8 MB và cả dự án vừa khoảng 5 MB bộ nhớ trình duyệt. Video yêu cầu tối đa 60 FPS nhưng FPS thật tùy trình duyệt/máy; MP4 chỉ ghi được ở trình duyệt hỗ trợ `video/mp4`, nơi khác nút MP4 tự tắt và hãy dùng WebM. Không cần tài khoản, không upload dự án lên máy chủ.

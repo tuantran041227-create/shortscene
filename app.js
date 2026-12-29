@@ -23,6 +23,17 @@ import {
 import { choiceButtonRects, drawScene, preloadSceneAssets } from "./src/render.js";
 import { translate } from "./src/i18n.js";
 import {
+  beatSpeechText,
+  mouthOpenAmount,
+  normalizeVoiceSettings,
+  speakText,
+  stopSpeaking,
+} from "./src/voice.js";
+import { createModelPreview, planModelStorage } from "./src/model3d.js";
+import { buildBlenderScript, buildGodotZip } from "./src/engine-export.js";
+import {
+  downloadBlob,
+  downloadBytes,
   exportPosterPng,
   exportSceneJson,
   exportSpriteSheet,
@@ -126,6 +137,11 @@ const t = (key) => translate(lang, key);
 let gameState = { hp: 100, score: 0, result: t("choicesHint") };
 let lastFrame = performance.now();
 let recording = null;
+let visitCounter = 0;
+let spokenVisit = -1;
+const sessionModelUrls = new Map();
+let modelPreview = null;
+let modelPreviewCharacter = -1;
 
 function loadScene() {
   try {
@@ -144,6 +160,49 @@ function saveScene() {
     setStatus(t("saveFailed"));
   }
   renderValidation();
+}
+
+function voiceSettings() {
+  return normalizeVoiceSettings(scene.voice);
+}
+
+function speakCurrent() {
+  const settings = voiceSettings();
+  if (!settings.enabled || !playing || waitingForChoice || recording) return;
+  if (spokenVisit === visitCounter) return;
+  const text = beatSpeechText(currentBeat(), settings);
+  if (!text) return;
+  if (speakText(text, settings)) spokenVisit = visitCounter;
+}
+
+function stopVoice() {
+  stopSpeaking();
+  spokenVisit = -1;
+}
+
+function populateVoices() {
+  const select = $("#voiceSelect");
+  if (!select) return;
+  const settings = voiceSettings();
+  const voices = globalThis.speechSynthesis?.getVoices?.() || [];
+  const sorted = [...voices].sort((a, b) => {
+    const score = (voice) => (String(voice.lang).toLowerCase().startsWith("vi") ? 0 : 1);
+    return score(a) - score(b) || String(a.name).localeCompare(String(b.name));
+  });
+  select.innerHTML =
+    `<option value="">${escapeHtml(t("voiceAuto"))}</option>` +
+    sorted
+      .map((voice) => `<option value="${escapeHtml(voice.voiceURI)}" ${settings.voiceURI === voice.voiceURI ? "selected" : ""}>${escapeHtml(voice.name)} (${escapeHtml(voice.lang)})</option>`)
+      .join("");
+  $("#voiceHint").textContent = voices.length ? "" : t("voiceNone");
+}
+
+function syncVoiceControls() {
+  const settings = voiceSettings();
+  $("#voiceEnable").checked = settings.enabled;
+  $("#voiceRate").value = settings.rate;
+  $("#voicePitch").value = settings.pitch;
+  populateVoices();
 }
 
 const OPTION_LABELS = {
@@ -190,6 +249,7 @@ function applyLanguage() {
   $("#langToggle").textContent = t("langToggle");
   const support = videoFormatSupport();
   $("#mp4Hint").textContent = support.mp4 ? "" : t("mp4Unsupported");
+  syncVoiceControls();
 }
 
 function readImageFile(file, apply) {
@@ -291,6 +351,25 @@ function renderEditor() {
               <input data-character="${index}" data-field="flip" type="checkbox" ${character.flip ? "checked" : ""} />
               ${t("flip")}
             </label>
+            <div class="grid-2">
+              <label>${t("mouthX")}
+                <input data-character="${index}" data-field="mouthX" type="number" min="-260" max="260" step="2" value="${Number(character.mouthX || 0)}" />
+              </label>
+              <label>${t("mouthY")}
+                <input data-character="${index}" data-field="mouthY" type="number" min="-260" max="260" step="2" value="${Number(character.mouthY ?? (character.image ? -118 : 0))}" />
+              </label>
+            </div>
+          </div>
+          <div class="asset-box">
+            <strong>${t("modelTitle")}</strong>
+            <p class="hint">${character.model ? `${escapeHtml(character.model.name || character.model.format)} · ${character.model.sessionOnly ? t("modelSession") : t("modelStored")}` : t("modelHint")}</p>
+            <div class="row-actions">
+              <label class="file-button">${t("uploadModel")}
+                <input data-character-model="${index}" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden />
+              </label>
+              <button class="small" data-preview-model="${index}" type="button" ${character.model ? "" : "disabled"}>${t("previewModel")}</button>
+              <button class="small" data-remove-model="${index}" type="button" ${character.model ? "" : "disabled"}>${t("removeModel")}</button>
+            </div>
           </div>
         </div>`
     )
@@ -384,7 +463,10 @@ function renderEditor() {
             </div>
           </div>
           <label>${t("dialogue")}
-            <textarea data-beat="${index}" data-field="text" maxlength="220">${escapeHtml(beat.text)}</textarea>
+            <textarea data-beat="${index}" data-field="text" maxlength="220">${escapeHtml(beat.text || "")}</textarea>
+          </label>
+          <label>${t("caption")}
+            <input data-beat="${index}" data-field="caption" maxlength="220" value="${escapeHtml(beat.caption || "")}" />
           </label>
           ${choices}
         </article>`;
@@ -408,7 +490,7 @@ function bindEditorEvents() {
       const character = scene.characters[Number(input.dataset.character)];
       const field = input.dataset.field;
       if (field === "flip") character.flip = input.checked;
-      else if (["imageScale", "offsetX", "offsetY"].includes(field)) character[field] = Number(input.value);
+      else if (["imageScale", "offsetX", "offsetY", "mouthX", "mouthY"].includes(field)) character[field] = Number(input.value);
       else character[field] = input.value;
       saveScene();
       draw();
@@ -486,6 +568,31 @@ function bindEditorEvents() {
       saveScene(); renderEditor(); draw();
     });
   });
+  document.querySelectorAll("[data-character-model]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const index = Number(input.dataset.characterModel);
+      const file = input.files?.[0];
+      input.value = "";
+      if (file) readModelFile(scene.characters[index], index, file);
+    });
+  });
+  document.querySelectorAll("[data-preview-model]").forEach((button) => {
+    button.addEventListener("click", () => previewCharacterModel(Number(button.dataset.previewModel)));
+  });
+  document.querySelectorAll("[data-remove-model]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = Number(button.dataset.removeModel);
+      delete scene.characters[index].model;
+      const url = sessionModelUrls.get(index);
+      if (url) { URL.revokeObjectURL(url); sessionModelUrls.delete(index); }
+      if (modelPreviewCharacter === index) {
+        modelPreview?.dispose(); modelPreview = null; modelPreviewCharacter = -1;
+        $("#modelPoster").disabled = true;
+        $("#modelStatus").textContent = "";
+      }
+      saveScene(); renderEditor(); draw();
+    });
+  });
   document.querySelectorAll("[data-delete-beat]").forEach((button) => {
     button.addEventListener("click", () => {
       const [removed] = scene.beats.splice(Number(button.dataset.deleteBeat), 1);
@@ -524,6 +631,65 @@ function bindEditorEvents() {
   });
 }
 
+function readModelFile(character, index, file) {
+  const plan = planModelStorage(file);
+  if (!plan.ok) { setStatus(t("modelBadType")); return; }
+  const finish = (model, sessionUrl) => {
+    character.model = {
+      name: file.name,
+      format: plan.format,
+      sessionOnly: plan.sessionOnly,
+      scale: Number(character.model?.scale || 1),
+      rotationY: Number(character.model?.rotationY || 0),
+      ...(model?.dataUrl ? { dataUrl: model.dataUrl } : {}),
+    };
+    if (sessionUrl) sessionModelUrls.set(index, sessionUrl);
+    saveScene(); renderEditor();
+    previewCharacterModel(index);
+  };
+  if (plan.sessionOnly) {
+    finish(null, URL.createObjectURL(file));
+    return;
+  }
+  const reader = new FileReader();
+  reader.addEventListener("load", () => finish({ dataUrl: String(reader.result || "") }, null));
+  reader.readAsDataURL(file);
+}
+
+async function previewCharacterModel(index) {
+  const character = scene.characters[index];
+  const source = sessionModelUrls.get(index) || character?.model?.dataUrl;
+  if (!character?.model || !source) {
+    $("#modelStatus").textContent = t("modelSession");
+    return;
+  }
+  $("#modelStatus").textContent = t("modelLoading");
+  try {
+    modelPreview?.dispose();
+    modelPreview = await createModelPreview($("#modelPreview"), source, {
+      scale: Number(character.model.scale || 1),
+      rotationY: Number(character.model.rotationY || 0),
+      onRotate: (degrees) => {
+        character.model.rotationY = degrees;
+        $("#modelRotation").value = Math.max(-180, Math.min(180, degrees));
+        saveScene();
+      },
+    });
+    modelPreviewCharacter = index;
+    $("#modelScale").value = Number(character.model.scale || 1);
+    $("#modelRotation").value = Math.max(-180, Math.min(180, Number(character.model.rotationY || 0)));
+    $("#modelPoster").disabled = false;
+    $("#modelStatus").textContent =
+      `${character.name} · ${character.model.name || character.model.format} · ${t("modelDragHint")}`;
+    document.querySelector(".model-box")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch {
+    modelPreview = null;
+    modelPreviewCharacter = -1;
+    $("#modelPoster").disabled = true;
+    $("#modelStatus").textContent = t("modelFailed");
+  }
+}
+
 function renderValidation() {
   const errors = validateScene(scene);
   const element = $("#validation");
@@ -534,6 +700,8 @@ function renderValidation() {
   $("#exportVideo").disabled = errors.length > 0 || Boolean(recording);
   $("#exportMp4").disabled = errors.length > 0 || Boolean(recording) || !videoFormatSupport().mp4;
   $("#exportHtml").disabled = errors.length > 0;
+  $("#exportGodot").disabled = errors.length > 0;
+  $("#exportBlender").disabled = errors.length > 0;
 }
 
 function currentBeat() {
@@ -564,6 +732,12 @@ function currentView() {
     score: gameState.score,
     progress: duration ? linearTime() / duration : 0,
     overlay: activeOverlay(),
+    mouthOpen: playing && !waitingForChoice
+      ? mouthOpenAmount(beatSpeechText(currentBeat(), voiceSettings()), beatElapsed, {
+          rate: voiceSettings().rate,
+          duration: Number(currentBeat()?.duration || 0),
+        })
+      : 0,
     onAssetLoad: () => draw(),
   };
 }
@@ -591,6 +765,7 @@ function updateTransport() {
 }
 
 function enterBeat(index) {
+  visitCounter += 1;
   beatIndex = index;
   beatElapsed = 0;
   answeredThisVisit = false;
@@ -599,6 +774,7 @@ function enterBeat(index) {
 }
 
 function resetPlayback() {
+  stopVoice();
   playing = false;
   ended = false;
   resultOverlay = null;
@@ -618,12 +794,14 @@ function advance(choice) {
   } else {
     enterBeat(next);
     draw();
+    speakCurrent();
   }
 }
 
 function showChoices() {
   waitingForChoice = true;
   playing = false;
+  stopVoice();
   // The buttons are painted on the canvas (so WebM shows them); the DOM
   // copies stay available for keyboard/screen-reader users.
   const overlay = $("#choiceOverlay");
@@ -722,7 +900,7 @@ function exportVideo(format = "webm") {
     fps: VIDEO_EXPORT.fps,
     onStatus: setStatus,
     onDone: () => {
-      setStatus(t(format === "mp4" ? "recordedMp4" : "recordedWebm"));
+      setStatus(`${t(format === "mp4" ? "recordedMp4" : "recordedWebm")} ${t("videoNoVoice")}`);
       renderValidation();
     },
   });
@@ -785,16 +963,19 @@ $("#addBeat").addEventListener("click", () => {
 $("#playPause").addEventListener("click", () => {
   if (ended) resetPlayback();
   if (!waitingForChoice) playing = !playing;
+  if (playing) speakCurrent(); else stopVoice();
   updateTransport();
 });
 $("#heroPlay").addEventListener("click", () => {
   document.querySelector("#studio").scrollIntoView({ behavior: "smooth" });
   if (ended) resetPlayback();
   if (!waitingForChoice) playing = true;
+  speakCurrent();
   updateTransport();
 });
 $("#restart").addEventListener("click", resetPlayback);
 $("#scrub").addEventListener("input", (event) => {
+  stopVoice();
   const target = (Number(event.target.value) / 1000) * sceneDuration(scene);
   const current = beatAtTime(scene, target);
   if (current) {
@@ -838,6 +1019,59 @@ $("#exportSprites").addEventListener("click", () => {
 });
 $("#exportVideo").addEventListener("click", () => exportVideo("webm"));
 $("#exportMp4").addEventListener("click", () => exportVideo("mp4"));
+function updateVoiceSettings(patch) {
+  scene.voice = { ...voiceSettings(), ...patch };
+  saveScene();
+}
+$("#voiceEnable").addEventListener("change", (event) => {
+  updateVoiceSettings({ enabled: event.target.checked });
+  if (event.target.checked) speakCurrent(); else stopVoice();
+});
+$("#voiceSelect").addEventListener("change", (event) => {
+  updateVoiceSettings({ voiceURI: event.target.value });
+});
+$("#voiceRate").addEventListener("input", (event) => {
+  updateVoiceSettings({ rate: Number(event.target.value) });
+});
+$("#voicePitch").addEventListener("input", (event) => {
+  updateVoiceSettings({ pitch: Number(event.target.value) });
+});
+$("#voiceTest").addEventListener("click", () => {
+  const settings = { ...voiceSettings(), enabled: true };
+  const text = beatSpeechText(currentBeat(), settings) || "Xin chào, đây là giọng lồng tiếng của ShortScene.";
+  if (!speakText(text, settings)) $("#voiceHint").textContent = t("voiceNone");
+});
+$("#modelScale").addEventListener("input", (event) => {
+  const character = scene.characters[modelPreviewCharacter];
+  if (!character?.model) return;
+  character.model.scale = Number(event.target.value);
+  modelPreview?.setScale(character.model.scale);
+  saveScene();
+});
+$("#modelRotation").addEventListener("input", (event) => {
+  const character = scene.characters[modelPreviewCharacter];
+  if (!character?.model) return;
+  character.model.rotationY = Number(event.target.value);
+  modelPreview?.setRotationY(character.model.rotationY);
+  saveScene();
+});
+$("#modelPoster").addEventListener("click", () => {
+  const character = scene.characters[modelPreviewCharacter];
+  if (!character || !modelPreview) return;
+  character.image = modelPreview.snapshotPng();
+  saveScene(); renderEditor(); draw();
+});
+$("#exportGodot").addEventListener("click", () => {
+  downloadBytes(buildGodotZip(scene), `${slugify(scene.title)}-godot.zip`, "application/zip");
+  setStatus(t("godotDownloaded"));
+});
+$("#exportBlender").addEventListener("click", () => {
+  downloadBlob(
+    new Blob([buildBlenderScript(scene)], { type: "text/x-python" }),
+    `${slugify(scene.title)}-blender.py`
+  );
+  setStatus(t("blenderDownloaded"));
+});
 $("#importJson").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
@@ -869,6 +1103,9 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+if (globalThis.speechSynthesis) {
+  globalThis.speechSynthesis.addEventListener?.("voiceschanged", populateVoices);
+}
 applyLanguage();
 preloadSceneAssets(scene, draw);
 renderEditor();

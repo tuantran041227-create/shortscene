@@ -289,6 +289,28 @@ export function drawBackground(ctx, theme, time, backgroundImage, onAssetLoad) {
   if (backgroundImage) drawImageCover(ctx, backgroundImage, 0, 0, 540, 960, onAssetLoad);
 }
 
+/** Simple open mouth for approximate lip-sync (open: 0..1). */
+export function drawMouth(ctx, x, y, open, width = 30) {
+  const amount = Math.max(0, Math.min(1, Number(open || 0)));
+  ctx.save();
+  ctx.fillStyle = "#7f1d2d";
+  ctx.beginPath();
+  ctx.ellipse(x, y, width / 2, 3 + amount * width * 0.34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (amount > 0.35) {
+    ctx.fillStyle = "#fda4af";
+    ctx.beginPath();
+    ctx.ellipse(x, y + amount * width * 0.16, width * 0.28, amount * width * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(90,20,30,.85)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(x, y, width / 2, 3 + amount * width * 0.34, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawCharacter(ctx, character, x, y, scale, action, progress, time, active, transform = {}) {
   let hop = Math.sin(time * 3 + x) * 4;
   let shake = 0;
@@ -313,6 +335,15 @@ export function drawCharacter(ctx, character, x, y, scale, action, progress, tim
       Boolean(character.flip), transform.onAssetLoad
     );
     if (drawn) {
+      if (active && transform.mouthOpen > 0.02) {
+        drawMouth(
+          ctx,
+          Number(character.mouthX || 0),
+          Number(character.mouthY ?? -118),
+          transform.mouthOpen,
+          34
+        );
+      }
       ctx.font = "800 21px system-ui";
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(5,8,20,.72)";
@@ -382,15 +413,19 @@ export function drawCharacter(ctx, character, x, y, scale, action, progress, tim
   ctx.fillStyle = "#111827";
   ctx.beginPath(); ctx.arc(-17, -54, 5, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(17, -54, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "#9a3412";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  if (active && action === "shake") {
-    ctx.moveTo(-13, -30); ctx.lineTo(13, -30);
+  if (active && transform.mouthOpen > 0.02) {
+    drawMouth(ctx, Number(character.mouthX || 0), -32 + Number(character.mouthY || 0), transform.mouthOpen, 30);
   } else {
-    ctx.arc(0, -38, 15, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.strokeStyle = "#9a3412";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (active && action === "shake") {
+      ctx.moveTo(-13, -30); ctx.lineTo(13, -30);
+    } else {
+      ctx.arc(0, -38, 15, 0.15 * Math.PI, 0.85 * Math.PI);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
   ctx.fillStyle = "rgba(244,114,182,.55)";
   ctx.beginPath(); ctx.ellipse(-30, -38, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(30, -38, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
@@ -532,7 +567,7 @@ export function drawScene(ctx, scene, view = {}) {
       progress,
       time,
       active,
-      { ...motion, onAssetLoad: view.onAssetLoad }
+      { ...motion, onAssetLoad: view.onAssetLoad, mouthOpen: active ? view.mouthOpen || 0 : 0 }
     );
   });
   ctx.restore();
@@ -558,8 +593,9 @@ export function drawScene(ctx, scene, view = {}) {
     const speaker = (scene.characters || []).find(
       (character) => character.id === beat.speaker
     );
-    const visibleChars = Math.ceil(beat.text.length * Math.min(1, progress * 1.7));
-    const visibleText = beat.text.slice(0, Math.max(1, visibleChars));
+    const beatText = String(beat.text || beat.caption || "");
+    const visibleChars = Math.ceil(beatText.length * Math.min(1, progress * 1.7));
+    const visibleText = beatText.slice(0, Math.max(1, visibleChars));
     const lines = wrapText(ctx, visibleText, 430, "800 31px system-ui");
     const boxHeight = 92 + lines.length * 38;
     ctx.fillStyle = "rgba(5,8,20,.88)";

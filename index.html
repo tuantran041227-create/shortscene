@@ -6,6 +6,9 @@
   <meta name="description" content="ShortScene biến một cảnh JSON thành cutscene game chơi được và video dọc 1080×1920." />
   <title>ShortScene — cutscene chơi được & video dọc</title>
   <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -102,6 +105,42 @@
           <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Dòng thời gian cảnh" />
           <span id="timeLabel">0.0 / 0.0s</span>
         </div>
+        <div class="asset-box voice-box">
+          <strong data-i18n="voiceTitle">Lồng tiếng tự động</strong>
+          <p class="hint" data-i18n="voiceHint">Dùng giọng đọc của máy/trình duyệt, ưu tiên tiếng Việt nếu máy có. Miệng nhân vật nhấp theo nhịp ước lượng. Lưu ý: giọng này không ghi vào video WebM/MP4 xuất ra.</p>
+          <label class="check-label">
+            <input id="voiceEnable" type="checkbox" />
+            <span data-i18n="voiceEnable">Đọc thoại khi chơi</span>
+          </label>
+          <label><span data-i18n="voicePick">Giọng đọc</span>
+            <select id="voiceSelect"></select>
+          </label>
+          <div class="grid-2">
+            <label><span data-i18n="voiceRate">Tốc độ đọc</span>
+              <input id="voiceRate" type="range" min="0.5" max="2" step="0.05" value="1" />
+            </label>
+            <label><span data-i18n="voicePitch">Cao độ</span>
+              <input id="voicePitch" type="range" min="0" max="2" step="0.05" value="1" />
+            </label>
+          </div>
+          <button id="voiceTest" class="small" type="button" data-i18n="voiceTest">🔊 Nghe thử</button>
+          <p id="voiceHint" class="hint"></p>
+        </div>
+        <div class="asset-box model-box">
+          <strong data-i18n="modelTitle">Model 3D (GLB/GLTF)</strong>
+          <p class="hint" data-i18n="modelHint">GLB nhỏ được lưu trong cảnh. GLTF nhiều file phụ chỉ xem thử trong phiên này. Preview cần mạng tải three.js; model xử lý trên máy bạn.</p>
+          <div id="modelPreview" class="model-preview"></div>
+          <p id="modelStatus" class="hint"></p>
+          <div class="grid-2">
+            <label><span data-i18n="modelScale">Độ lớn model</span>
+              <input id="modelScale" type="range" min="0.1" max="3" step="0.05" value="1" />
+            </label>
+            <label><span data-i18n="modelRotation">Xoay model (độ Y)</span>
+              <input id="modelRotation" type="range" min="-180" max="180" step="1" value="0" />
+            </label>
+          </div>
+          <button id="modelPoster" class="small" type="button" data-i18n="modelPoster" disabled>Dùng ảnh preview làm nhân vật 2D</button>
+        </div>
         <div class="stats">
           <span>❤️ HP <strong id="hpLabel">100</strong></span>
           <span>⭐ <span data-i18n="score">Điểm</span> <strong id="scoreLabel">0</strong></span>
@@ -122,6 +161,9 @@
         <button id="exportVideo" class="primary" type="button" data-i18n="exportWebm">🎬 Ghi WebM 1080×1920 (tối đa 60 FPS)</button>
         <button id="exportMp4" type="button" data-i18n="exportMp4">🎬 Ghi MP4 1080×1920 (tối đa 60 FPS)</button>
         <p id="mp4Hint" class="hint"></p>
+        <p class="hint" data-i18n="videoNoVoice">Video xuất ra không chứa giọng lồng tiếng; miệng vẫn nhấp trong video.</p>
+        <button id="exportGodot" type="button" data-i18n="exportGodot">🎮 Gói Godot 4 (.zip)</button>
+        <button id="exportBlender" type="button" data-i18n="exportBlender">🧊 Script Blender (.py)</button>
         <p id="exportStatus" class="status" role="status"></p>
 
         <h3 data-i18n="useFor">Dùng để làm</h3>
