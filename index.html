@@ -58,6 +58,66 @@
           </select>
         </div>
 
+        <div class="asset-box ai-box">
+          <strong data-i18n="aiTitle">🤖 AI dựng từ kịch bản</strong>
+          <p class="hint" data-i18n="aiHint">Ba đường đều 0 đồng: dựng offline ngay trên máy (rule-based, không phải AI thật), tạo prompt dán sang ChatGPT/Gemini/Claude, hoặc dùng API key riêng của bạn.</p>
+          <label><span data-i18n="aiScript">Kịch bản / ý tưởng (dán tiếng Việt thoải mái)</span>
+            <textarea id="aiScript" rows="6" maxlength="12000"></textarea>
+          </label>
+          <div class="grid-2">
+            <label><span data-i18n="aiGenre">Thể loại</span>
+              <select id="aiGenre">
+                <option value="rpg" data-i18n="genreRpg">RPG phiêu lưu</option>
+                <option value="horror" data-i18n="genreHorror">Kinh dị lựa chọn</option>
+                <option value="explainer" data-i18n="genreExplainer">Giải thích ngắn</option>
+                <option value="pixel" selected data-i18n="genrePixel">Truyện pixel</option>
+              </select>
+            </label>
+            <label><span data-i18n="aiDuration">Thời lượng mục tiêu (giây)</span>
+              <input id="aiDuration" type="number" min="10" max="180" step="5" value="45" />
+            </label>
+          </div>
+          <label class="check-label">
+            <input id="aiBranching" type="checkbox" checked />
+            <span data-i18n="aiBranching">Thêm lựa chọn rẽ nhánh + kết thúc</span>
+          </label>
+          <div class="row-actions">
+            <button id="aiOffline" class="primary" type="button" data-i18n="aiOffline">⚡ Dựng ngay (không cần AI key)</button>
+            <button id="aiPrompt" type="button" data-i18n="aiPrompt">📋 Tạo prompt cho ChatGPT/Gemini/Claude</button>
+          </div>
+          <p class="hint" data-i18n="aiOfflineNote">Bản offline là rule-based: chia thoại theo dấu hai chấm/dấu ngoặc kép, chọn hiệu ứng theo từ khóa. Nhanh và miễn phí, nhưng không sáng tạo như AI thật.</p>
+          <label><span data-i18n="aiPromptOut">Prompt (đã kèm schema cảnh) — copy rồi dán sang AI bất kỳ</span>
+            <textarea id="aiPromptOut" rows="5" readonly></textarea>
+          </label>
+          <button id="aiCopyPrompt" class="small" type="button" data-i18n="aiCopyPrompt">Copy prompt</button>
+          <label><span data-i18n="aiJson">JSON AI trả về (dán nguyên cả code fence cũng được)</span>
+            <textarea id="aiJson" rows="5"></textarea>
+          </label>
+          <div class="row-actions">
+            <button id="aiPreview" type="button" data-i18n="aiPreview">👀 Xem trước JSON</button>
+            <button id="aiApply" class="primary" type="button" data-i18n="aiApply" disabled>✅ Áp dụng cảnh này</button>
+            <button id="aiUndo" type="button" data-i18n="aiUndo" disabled>↩ Hoàn tác</button>
+          </div>
+          <p id="aiStatus" class="hint" role="status"></p>
+          <details class="ai-api">
+            <summary data-i18n="aiApiTitle">API key riêng (tùy chọn)</summary>
+            <p class="hint" data-i18n="aiApiHint">Chỉ dùng khi bạn có key OpenAI-compatible của riêng mình. Key chỉ giữ trong phiên trình duyệt này (sessionStorage), không lưu lâu dài, không đưa vào cảnh hay file xuất. Gọi API có thể tốn quota/tiền theo nhà cung cấp của bạn.</p>
+            <label><span data-i18n="aiApiBase">Base URL (ví dụ https://api.openai.com/v1)</span>
+              <input id="aiApiBase" type="url" placeholder="https://api.openai.com/v1" autocomplete="off" />
+            </label>
+            <label><span data-i18n="aiApiModel">Model</span>
+              <input id="aiApiModel" type="text" placeholder="gpt-4o-mini" autocomplete="off" />
+            </label>
+            <label><span data-i18n="aiApiKey">API key của bạn</span>
+              <input id="aiApiKey" type="password" autocomplete="off" />
+            </label>
+            <div class="row-actions">
+              <button id="aiApiCall" type="button" data-i18n="aiApiCall">🚀 Gọi API dựng cảnh</button>
+              <button id="aiApiClearKey" class="small" type="button" data-i18n="aiApiClearKey">Xóa key khỏi phiên</button>
+            </div>
+          </details>
+        </div>
+
         <label><span data-i18n="title">Tiêu đề</span>
           <input id="titleInput" maxlength="80" />
         </label>

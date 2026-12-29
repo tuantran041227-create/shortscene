@@ -30,6 +30,17 @@ import {
   stopSpeaking,
 } from "./src/voice.js";
 import { createModelPreview, planModelStorage } from "./src/model3d.js";
+import {
+  buildAiPrompt,
+  buildApiRequest,
+  createUndoStack,
+  describeApiError,
+  extractJson,
+  normalizeAiScene,
+  parseApiResponse,
+  parseScriptOffline,
+  summarizeScene,
+} from "./src/script-ai.js";
 import { buildBlenderScript, buildGodotZip } from "./src/engine-export.js";
 import {
   downloadBlob,
@@ -142,6 +153,8 @@ let spokenVisit = -1;
 const sessionModelUrls = new Map();
 let modelPreview = null;
 let modelPreviewCharacter = -1;
+let pendingAiScene = null;
+const aiUndoStack = createUndoStack(10);
 
 function loadScene() {
   try {
@@ -249,6 +262,7 @@ function applyLanguage() {
   $("#langToggle").textContent = t("langToggle");
   const support = videoFormatSupport();
   $("#mp4Hint").textContent = support.mp4 ? "" : t("mp4Unsupported");
+  $("#aiScript").placeholder = t("aiScriptPlaceholder");
   syncVoiceControls();
 }
 
@@ -875,6 +889,118 @@ function setStatus(message) {
   $("#exportStatus").textContent = message;
 }
 
+function aiOptions() {
+  return {
+    genre: $("#aiGenre").value,
+    targetSeconds: Number($("#aiDuration").value) || 45,
+    branching: $("#aiBranching").checked,
+  };
+}
+
+function setAiStatus(message) {
+  $("#aiStatus").textContent = message;
+}
+
+function previewAiScene(candidate, fixes = []) {
+  pendingAiScene = candidate;
+  const summary = summarizeScene(candidate);
+  const fixText = fixes.length ? ` ${t("aiFixes")}: ${fixes.join(" ")}` : "";
+  setAiStatus(
+    `${t("aiPreviewSummary")}: “${summary.title}” · ${summary.beats} ${t("beatsWord")} · ` +
+      `${summary.characters} ${t("aiCharactersWord")} · ${summary.choices} ${t("aiChoicesWord")} · ` +
+      `~${summary.seconds} ${t("secondsWord")}.${fixText}`
+  );
+  $("#aiApply").disabled = false;
+}
+
+function applyAiScene() {
+  if (!pendingAiScene) return;
+  aiUndoStack.push(scene);
+  scene = ensureBeatIds(cloneScene(pendingAiScene));
+  pendingAiScene = null;
+  $("#aiApply").disabled = true;
+  $("#aiUndo").disabled = !aiUndoStack.canUndo();
+  stopVoice();
+  resetPlayback();
+  preloadSceneAssets(scene, draw);
+  saveScene();
+  renderEditor();
+  setAiStatus(t("aiApplied"));
+}
+
+function previewAiJsonText(text) {
+  const parsed = extractJson(text);
+  const { scene: normalized, fixes, errors } = normalizeAiScene(parsed, aiOptions());
+  if (!normalized) throw new Error(errors.join(" "));
+  previewAiScene(normalized, fixes);
+}
+
+const AI_SESSION_KEYS = {
+  base: "shortscene-ai-base",
+  model: "shortscene-ai-model",
+  key: "shortscene-ai-key",
+};
+
+function restoreAiApiFields() {
+  try {
+    $("#aiApiBase").value = sessionStorage.getItem(AI_SESSION_KEYS.base) || "";
+    $("#aiApiModel").value = sessionStorage.getItem(AI_SESSION_KEYS.model) || "";
+    $("#aiApiKey").value = sessionStorage.getItem(AI_SESSION_KEYS.key) || "";
+  } catch {
+    // sessionStorage may be unavailable; the fields still work per-page.
+  }
+}
+
+function rememberAiApiFields() {
+  try {
+    sessionStorage.setItem(AI_SESSION_KEYS.base, $("#aiApiBase").value.trim());
+    sessionStorage.setItem(AI_SESSION_KEYS.model, $("#aiApiModel").value.trim());
+    // The key lives only in sessionStorage: gone when the tab closes,
+    // never in localStorage, the scene, or any export.
+    sessionStorage.setItem(AI_SESSION_KEYS.key, $("#aiApiKey").value);
+  } catch {
+    // Ignore storage failures; the key stays in the field for this page.
+  }
+}
+
+async function callAiApi() {
+  const script = $("#aiScript").value.trim();
+  if (!script) {
+    setAiStatus(t("aiNeedScript"));
+    return;
+  }
+  rememberAiApiFields();
+  const button = $("#aiApiCall");
+  button.disabled = true;
+  setAiStatus(t("aiApiCalling"));
+  try {
+    const prompt = buildAiPrompt(script, aiOptions());
+    const { url, options } = buildApiRequest({
+      baseUrl: $("#aiApiBase").value,
+      model: $("#aiApiModel").value,
+      apiKey: $("#aiApiKey").value,
+      prompt,
+    });
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch {
+      throw new Error(describeApiError(0));
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(describeApiError(response.status, data?.error?.message || ""));
+    }
+    const content = parseApiResponse(data);
+    $("#aiJson").value = content;
+    previewAiJsonText(content);
+  } catch (error) {
+    setAiStatus(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function maybeFinishRecording() {
   if (!recording || !ended) return;
   if (activeOverlay()) return; // let the result stay on screen first
@@ -1072,6 +1198,71 @@ $("#exportBlender").addEventListener("click", () => {
   );
   setStatus(t("blenderDownloaded"));
 });
+$("#aiOffline").addEventListener("click", () => {
+  const script = $("#aiScript").value.trim();
+  if (!script) {
+    setAiStatus(t("aiNeedScript"));
+    return;
+  }
+  try {
+    previewAiScene(parseScriptOffline(script, aiOptions()));
+  } catch (error) {
+    setAiStatus(error.message);
+  }
+});
+$("#aiPrompt").addEventListener("click", () => {
+  const script = $("#aiScript").value.trim();
+  if (!script) {
+    setAiStatus(t("aiNeedScript"));
+    return;
+  }
+  $("#aiPromptOut").value = buildAiPrompt(script, aiOptions());
+  $("#aiPromptOut").select();
+});
+$("#aiCopyPrompt").addEventListener("click", async () => {
+  if (!$("#aiPromptOut").value) $("#aiPrompt").click();
+  if (!$("#aiPromptOut").value) return;
+  try {
+    await navigator.clipboard.writeText($("#aiPromptOut").value);
+  } catch {
+    $("#aiPromptOut").select();
+    document.execCommand?.("copy");
+  }
+  setAiStatus(t("aiPromptCopied"));
+});
+$("#aiPreview").addEventListener("click", () => {
+  try {
+    previewAiJsonText($("#aiJson").value);
+  } catch (error) {
+    pendingAiScene = null;
+    $("#aiApply").disabled = true;
+    setAiStatus(error.message);
+  }
+});
+$("#aiApply").addEventListener("click", applyAiScene);
+$("#aiUndo").addEventListener("click", () => {
+  const previous = aiUndoStack.undo();
+  if (!previous) return;
+  scene = ensureBeatIds(previous);
+  $("#aiUndo").disabled = !aiUndoStack.canUndo();
+  stopVoice();
+  resetPlayback();
+  preloadSceneAssets(scene, draw);
+  saveScene();
+  renderEditor();
+  setAiStatus(t("aiUndone"));
+});
+$("#aiApiCall").addEventListener("click", callAiApi);
+$("#aiApiClearKey").addEventListener("click", () => {
+  $("#aiApiKey").value = "";
+  try {
+    sessionStorage.removeItem(AI_SESSION_KEYS.key);
+  } catch {
+    // Nothing else to clear.
+  }
+  setAiStatus(t("aiApiKeyCleared"));
+});
+restoreAiApiFields();
 $("#importJson").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;

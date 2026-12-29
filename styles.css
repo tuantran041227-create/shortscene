@@ -224,3 +224,9 @@ footer { text-align: center; color: var(--muted); padding: 2rem 1rem 3rem; }
 .model-preview canvas { display: block; max-width: 100%; cursor: grab; }
 .model-preview canvas:active { cursor: grabbing; }
 .voice-box, .model-box { margin-top: 1rem; }
+
+.ai-box textarea { resize: vertical; line-height: 1.5; }
+.ai-box .row-actions button { flex: 1 1 auto; }
+.ai-api { margin-top: .8rem; border-top: 1px dashed var(--line); padding-top: .6rem; }
+.ai-api summary { cursor: pointer; color: var(--text); font-weight: 700; }
+#aiStatus { min-height: 1.5em; }
